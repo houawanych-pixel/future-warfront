@@ -138,3 +138,15 @@ func bots() -> void:
 	print("over the heap: highest ", snappedf(top, 0.1), " ended at ", p.global_position - s.global_position)
 	p.want_jump = true; p.want_move = Vector2.ZERO
 	await wait(0.1)
+func cover() -> void:
+	game.hud.visible = false; game.player.gun.visible = false
+	game.day.hour = 17.9; game.day.speed = 0.0; game.day.apply()
+	for q in [["robot", 0, -2.6, 20.0], ["soldier", 0, 1.4, 18.6], ["soldier", 0, -4.6, 15.5], ["dog", 0, 3.0, 20.6], ["soldier", 0, 4.4, 14.5]]:
+		var u := Unit.spawn(game, q[0], q[1], Vector3(q[2], 0, q[3] + 10)); u.rotation.y = 0.0
+		if u._body != null: u._body.speed = 3.4 if q[0] == "soldier" else 0.0; u._body.aim = 1.0
+		if u._mesh != null: u._mesh.rotation.y = PI * 0.5
+	var c := cam(Vector3(0.6, 1.5, 34.5), Vector3(-0.4, 6.6, 0), 74)
+	await wait(0.4)
+	for i in 4: game.blast(Vector3(4, 8.5, 3), 6.0, 0, 380, 0, null); await wait(0.25)
+	game.blast(Vector3(-19, 12, -40), 7.0, 0, 200, 0, null)
+	await wait(0.55); await snap("cover")

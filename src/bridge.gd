@@ -1,0 +1,48 @@
+extends Node
+# Tells the page around the game what is going on (Aurora reads it), does what she asks, and keeps the frame
+# rate up on slower phones by drawing the 3D picture smaller, which gives it a slightly pixelated look.
+var game: Node
+var _t := 0.0
+var _f := 0.0
+var _good := 0.0
+var scale := 0.8 if OS.has_feature("web") else 1.0
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	get_viewport().scaling_3d_scale = scale
+
+func _process(dt: float) -> void:
+	if not OS.has_feature("web"): return
+	_t -= dt
+	if _t > 0.0: return
+	_t = 0.4
+	_tune(0.4)
+	JavaScriptBridge.eval("window.WARFRONT=" + JSON.stringify(look()), true)
+	var ask = JavaScriptBridge.eval("(()=>{const q=window.WARFRONT_DO&&window.WARFRONT_DO.shift();return q||''})()", true)
+	if ask == "pause" and game.live: get_tree().paused = true
+	elif ask == "resume": get_tree().paused = false
+
+func _tune(dt: float) -> void:
+	if not game.live or get_tree().paused: return
+	var fps := Engine.get_frames_per_second()
+	if fps < 34: _f += dt; _good = 0.0
+	elif fps > 55: _good += dt; _f = 0.0
+	else: _f = 0.0; _good = 0.0
+	var want := scale
+	if _f > 1.6: want = maxf(0.45, scale - 0.1); _f = 0.0
+	if _good > 12.0: want = minf(0.9, scale + 0.05); _good = 0.0
+	if want != scale:
+		scale = want
+		get_viewport().scaling_3d_scale = scale
+	if scale <= 0.55 and fps < 30: game.day.sun.shadow_enabled = false
+
+func look() -> Dictionary:
+	var p: Player = game.player
+	var o := {"screen": "over" if game.over >= 0 else ("battle" if game.live else "menu"), "fps": Engine.get_frames_per_second(), "scale": scale, "paused": get_tree().paused, "version": game.VERSION}
+	if o.screen == "menu": return o
+	o.merge({"team": ["Blue", "Red"][p.team], "tickets": game.tickets, "hour": game.day.clock(), "night": game.day.night > 0.5, "kills": game.score.kills, "deaths": game.score.deaths,
+		"up": p.up, "health": int(p.hp), "weapon": ["rifle", "rocket launcher"][p.weapon], "ammo": p.ammo[p.weapon], "spare": p.spare[p.weapon], "height": int(p.global_position.y),
+		"down": game.city.structures.filter(func(s): return s.dead).size(), "won": game.over == p.team})
+	o.flags = range(5).map(func(i): return {"n": Plan.FLAGS[i][0] + " " + (Plan.FLAGS[i][1] as String).capitalize(), "who": "nobody" if game.owner_of[i] < 0 else ["Blue", "Red"][game.owner_of[i]], "m": int(p.global_position.distance_to(Plan.FLAGS[i][2]))})
+	return o

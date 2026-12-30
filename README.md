@@ -1,0 +1,20 @@
+# Future Warfront
+
+A near-future conquest shooter for phones and computers, made in Godot 4.3. Play it at https://gametapgo.com/games/future-warfront/
+
+20 against 20, blue against red, with robots, robot dogs and drones on top. Hold the flags and run the other side out of tickets. Every building in the city can come down, the rubble stays as part of the map, and a full day and night passes every eight minutes.
+
+## Where things are
+- `src/plan.gd`: the whole map in numbers (streets, buildings, flags, bases). Change the map here.
+- `src/city.gd`, `src/geo.gd`: build the map from the plan, and the custom shapes for barriers, skyway and props.
+- `src/structure.gd`, `src/rubble.gd`, `src/fx.gd`: damage, collapse, rubble you can climb, dust and explosions (from Global Mecha Strike).
+- `src/daynight.gd`: the clock, sun, moon and sky.
+- `src/unit.gd`, `src/player.gd`, `src/game.gd`, `src/nav.gd`: soldiers and robots, the player, the match, and finding the way.
+- `src/hud.gd`, `src/bridge.gd`: screen and thumb controls, link to Aurora, and lighter drawing on slow phones.
+- `web/`: the page and Aurora's guide. `bash web/publish.sh <gametapgo folder>` exports the game and puts it there.
+
+## Check it
+`godot --path . -- --test=war --out=/tmp/shots` plays a battle and takes pictures. Other tests: `look`, `boom`, `bots`, `cover`.
+
+## Next
+Six-legged walkers, mechs, bikes and hover gliders to ride; inside the buildings; sniper rifle, binoculars and weapon selection; team colors.
