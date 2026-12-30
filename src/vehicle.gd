@@ -27,6 +27,7 @@ var fuel := 1.0
 var _cool := 0.0
 var _vy := 0.0
 var _still := 0.0
+var _left := 0.0
 var _gone := 0.0
 var _side := 1.0
 var _salvo: Array = []
@@ -61,17 +62,25 @@ static func put(g: Node, k: String, at: Transform3D, t := -1, skin: Material = n
 	v.home = at
 	var h: Vector3 = v.K.hull
 	var cs := CollisionShape3D.new()
-	var sh := ConvexPolygonShape3D.new()       # the hull: a box with its corners cut, so it slides along walls
-	var pts := PackedVector3Array()
-	for y in [[0.0, 0.82], [0.3, 1.0], [0.8, 1.0], [1.0, 0.8]]:
-		for c in [[-0.5, -0.36], [-0.36, -0.5], [0.36, -0.5], [0.5, -0.36], [0.5, 0.36], [0.36, 0.5], [-0.36, 0.5], [-0.5, 0.36]]:
-			pts.append(Vector3(c[0] * h.x * y[1], v.K.clear + y[0] * h.y, c[1] * h.z * y[1]))
-	sh.points = pts
+	var sh = CapsuleShape3D.new() if k != "walker" else BoxShape3D.new()      # simple hulls: a crash into a tower has to stay cheap
+	if sh is BoxShape3D:
+		sh.size = h
+		cs.position = Vector3(0, v.K.clear + h.y * 0.5, 0)
+	elif k == "mech":
+		sh.radius = h.x * 0.5; sh.height = h.y
+		cs.position = Vector3(0, v.K.clear + h.y * 0.5, 0)
+	else:
+		sh.radius = minf(h.x * 0.5, h.z * 0.4); sh.height = h.z
+		cs.rotation.x = PI * 0.5
+		cs.position = Vector3(0, v.K.clear + sh.radius, 0)
+	v.max_slides = 3
+	v.safe_margin = 0.03
 	cs.shape = sh
 	v.add_child(cs)
 	v.add_child(v.rig)
 	g.world.add_child(v)
 	v.global_transform = at
+	v._still = 9.0
 	v.add_child(v._hum)
 	v._hum.unit_size = 9.0
 	v._look(skin, mesh)
@@ -188,7 +197,8 @@ func _physics_process(dt: float) -> void:
 			rig.rotation.z = lerpf(rig.rotation.z, 0.25, dt * 2.0)
 		if _gone > 30.0: _reset()
 		return
-	if driver == null and _still > 1.5: return
+	_left = _left + dt if driver == null else 0.0
+	if driver == null and (_still > 1.5 or (_left > 12.0 and K.way != "jet")): return
 	var m := Vector2.ZERO
 	var jump := false
 	var view: float = rotation.y

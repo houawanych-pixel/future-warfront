@@ -305,3 +305,37 @@ func drive() -> void:
 	cam(t.global_position + Vector3(12, 5, 12), t.global_position + Vector3(0, 2, 0)); game.hud.visible = false
 	for k in 9: t.hurt(300, Vector3.ZERO, null, true)
 	await wait(0.4); await snap("drive_94boom"); await wait(4.0); await snap("drive_95wreck"); print("walker up ", t.up)
+func pace() -> void:
+	await wait(2.0)
+	game.start(0)
+	await wait(3.0)
+	var t := func(n: String) -> void:
+		var t0 := Time.get_ticks_usec(); var n0 := Engine.get_physics_frames()
+		await wait(8.0)
+		print(n, " ms per tick ", snappedf(float(Time.get_ticks_usec() - t0) / 1000.0 / (Engine.get_physics_frames() - n0), 0.01), " moving vehicles ", game.vehicles.filter(func(v): return v._still <= 1.5).map(func(v): return v.kind))
+	await t.call("all")
+	for v in game.vehicles: v.process_mode = Node.PROCESS_MODE_DISABLED
+	await t.call("no vehicles")
+	for s in game.city.structures: if s.home != null: s.home.process_mode = Node.PROCESS_MODE_DISABLED
+	await t.call("no rooms")
+	game.uses = []
+	await t.call("no uses")
+	for u in game.units: u.process_mode = Node.PROCESS_MODE_DISABLED
+	await t.call("no units")
+	game.player.process_mode = Node.PROCESS_MODE_DISABLED
+	await t.call("no player")
+func crash() -> void:          # does driving into buildings cost too much?
+	game.start(0)
+	for u in game.units: u.process_mode = Node.PROCESS_MODE_DISABLED
+	var p: Player = game.player
+	for q in [["bike", Vector3(-21, 0, -125), 0.0], ["walker", Vector3(-21, 0, -125), 0.0], ["mech", Vector3(23, 0, -30), 0.0], ["car", null, 0.0]]:
+		var v: Vehicle
+		if q[0] == "car":
+			var pr: Dictionary = game.city.props.filter(func(z): return z.has("mesh"))[0]
+			v = Vehicle.put(game, "car1", City.T(-21, -125, 0), 0)
+		else: v = game.vehicles.filter(func(z): return z.kind == q[0])[0]; v.global_position = q[1]; v.rotation.y = q[2]
+		v.enter(p); p.rotation.y = 0.0; p.want_move = Vector2(0, -1)
+		var t0 := Time.get_ticks_usec(); var n0 := Engine.get_physics_frames()
+		await wait(4.0)
+		print(q[0], " into a wall ms per tick ", snappedf(float(Time.get_ticks_usec() - t0) / 1000.0 / (Engine.get_physics_frames() - n0), 0.01), " at ", v.global_position)
+		v.leave()

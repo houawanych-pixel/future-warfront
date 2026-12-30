@@ -1,6 +1,6 @@
 extends Node3D
 # Future Warfront: the match. Conquest rules: hold flags, bleed the other side's tickets.
-const VERSION := "v0.5"
+const VERSION := "v0.5.1"
 const TICKETS := 250
 var world := Node3D.new()
 var day := DayNight.new()
@@ -89,7 +89,11 @@ func _garage() -> void:
 		var turn := Transform3D(Basis(Vector3.UP, PI * t), Vector3.ZERO)
 		for q in [["bike", 7.0, -205.0], ["bike", 9.5, -205.0], ["board", -7.0, -205.0], ["board", -11.0, -205.0], ["walker", 25.0, -227.0], ["jet", 26.0, -210.0], ["mech", -30.0, -208.0],
 			["bike", -82.0, -83.0], ["board", 30.0, -21.0], ["bike", 80.0, -24.0]]:
-			Vehicle.put(self, q[0], turn * City.T(q[1], q[2], 180), t)
+			var at := turn * City.T(q[1], q[2], 180)
+			if absf(q[2]) < 195.0:             # out in the city: the nearest open ground
+				var c := nav.a.get_point_position(nav.free_near(at.origin))
+				at.origin = Vector3(c.x, 0, c.y)
+			Vehicle.put(self, q[0], at, t)
 
 func team_skin(t: int) -> ShaderMaterial:
 	if _team_skins.is_empty():
