@@ -98,3 +98,20 @@ static func leg(l: float, w: float) -> ArrayMesh:   # runs from the joint along 
 	g.pull(ring(w * 0.13, 6), [1], l * 0.6, Transform3D(Basis(), Vector3(0, -w * 0.55, -l * 0.42)), 0)
 	if lower: g.pull(Geo.P([-l * 0.9, -w * 0.5, -l * 0.9, w * 0.5, -l - 0.04, w * 0.7, -l - 0.04, -w * 0.7]), [0], w * 1.2, side(), 0)
 	return g.done()
+
+static func grenade() -> ArrayMesh:
+	var g := Geo.new()
+	g.pull(ring(0.034, 10), [0, 11], 0.075, flat(0.0), 0)
+	g.pull(ring(0.037, 10), [12], 0.008, flat(0.012), 12)
+	g.pull(ring(0.022, 8), [1], 0.03, flat(0.05), 1)
+	g.pull(Geo.P([0.0, 0.06, 0.045, 0.05, 0.05, -0.03, 0.042, -0.03, 0.036, 0.044, 0.0, 0.05]), [1], 0.014, Transform3D(), 1)
+	return g.done()
+
+static func binoculars() -> ArrayMesh:
+	var g := Geo.new()
+	for s in [-1.0, 1.0]:
+		g.pull(ring(0.034, 12), [0, 11], 0.12, Transform3D(Basis(), Vector3(s * 0.04, 0, -0.03)), 3)
+		g.pull(ring(0.024, 12), [0], 0.06, Transform3D(Basis(), Vector3(s * 0.034, 0.004, 0.05)), 10)
+		g.pull(ring(0.037, 12), [12], 0.006, Transform3D(Basis(), Vector3(s * 0.04, 0, -0.085)), 0)
+	g.pull(Geo.P([-0.03, -0.018, 0.03, -0.018, 0.024, 0.026, -0.024, 0.026]), [0, 11, 1, 11], 0.09, Transform3D(), 0)
+	return g.done()

@@ -36,6 +36,7 @@ var _stuck := 0.0
 var _y := 0.0
 var last_hit := -99.0
 var shot_at := -99.0
+var seen := -99.0             # marked by binoculars until this time
 
 static func spawn(g: Node, k: String, t: int, at: Vector3) -> Unit:
 	var u := Unit.new()

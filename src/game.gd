@@ -1,6 +1,6 @@
 extends Node3D
 # Future Warfront: the match. Conquest rules: hold flags, bleed the other side's tickets.
-const VERSION := "v0.5.1"
+const VERSION := "v0.6"
 const TICKETS := 250
 var world := Node3D.new()
 var day := DayNight.new()
@@ -149,6 +149,20 @@ func _find_use() -> void:
 		var s: float = d.length() - d.normalized().dot(f) * 2.0
 		if s < best: best = s; use = u
 
+func can_restock(p) -> bool:
+	if p.global_position.distance_to(Plan.HQ[p.team]) < 45.0: return true
+	for i in 5: if owner_of[i] == p.team and p.global_position.distance_to(Plan.FLAGS[i][2]) < 17.0: return true
+	return false
+
+func spot(c: Camera3D) -> void:       # everyone you find with the binoculars is marked for your side
+	var f := -c.global_transform.basis.z
+	for u in units:
+		if not u.up or u.team == player.team: continue
+		var d: Vector3 = u.chest() - c.global_position
+		if d.normalized().dot(f) > 0.9945 and d.length() < 380.0 and sees(c.global_position, u.chest()):
+			if u.seen < now: fx.sound("GMS_SFX_ui_select", player.global_position, -8.0, 1.4)
+			u.seen = now + 12.0
+
 func do_use() -> void:
 	if use != null and is_instance_valid(use.who):
 		use.go.call(player)
@@ -257,8 +271,7 @@ func enemy_under(from: Vector3, dir: Vector3, team: int, far: float, spare := 0.
 			if d >= 0.0 and sees(from, from + dir * maxf(0.0, d - 0.5)): return true
 	return false
 
-func shoot(from: Vector3, dir: Vector3, muzzle: Vector3, team: int, who, dmg: float, not_me = null) -> void:
-	var far := 260.0
+func shoot(from: Vector3, dir: Vector3, muzzle: Vector3, team: int, who, dmg: float, not_me = null, far := 260.0) -> void:
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir * far, 29)
 	var mine = not_me if not_me != null else who
 	if mine is CollisionObject3D: q.exclude = [mine.get_rid()]

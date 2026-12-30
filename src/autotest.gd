@@ -339,3 +339,59 @@ func crash() -> void:          # does driving into buildings cost too much?
 		await wait(4.0)
 		print(q[0], " into a wall ms per tick ", snappedf(float(Time.get_ticks_usec() - t0) / 1000.0 / (Engine.get_physics_frames() - n0), 0.01), " at ", v.global_position)
 		v.leave()
+func icons() -> void:          # side views of the weapons for the cards
+	RenderingServer.render_loop_enabled = true
+	var vp := SubViewport.new()
+	vp.size = Vector2i(512, 256); vp.transparent_bg = true; vp.own_world_3d = true; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	var c := Camera3D.new(); vp.add_child(c); c.projection = Camera3D.PROJECTION_ORTHOGONAL; c.size = 0.62; c.look_at_from_position(Vector3(3, 0.5, 0.2), Vector3.ZERO)
+	for q in [[Vector3(-40, 60, 0), 1.6], [Vector3(-20, 130, 0), 0.9], [Vector3(30, 90, 0), 0.5]]:
+		var l := DirectionalLight3D.new(); l.rotation_degrees = q[0]; l.light_energy = q[1]; vp.add_child(l)
+	for i in Player.W.size():
+		var n: Node3D = game.player.guns[i].duplicate(); vp.add_child(n); n.visible = true; n.transform = Transform3D()
+		if i == 5: n.rotation.y = 0.9
+		var b := BodyDriver.aabb_of(n) if i < 4 else (n as MeshInstance3D).mesh.get_aabb()
+		c.size = maxf(maxf(b.size.z, b.size.x) * 0.54, b.size.y * 1.15)
+		for k in 6: await RenderingServer.frame_post_draw
+		vp.get_texture().get_image().save_png("%s/w%d.png" % [out, i]); n.free()
+	RenderingServer.render_loop_enabled = false
+func arms() -> void:
+	game.opts["touch"] = "1"
+	game.start(0)
+	game.day.hour = 10.0; game.day.speed = 0.0
+	for u in game.units: u.set_physics_process(false); u.global_position = Vector3(140, 0, 200)
+	var p: Player = game.player
+	p.auto = false; p.global_position = Vector3(-1.5, 0.1, 172); p.rotation.y = 0.0
+	for i in 6:
+		p.swap(i); p.aiming = false; await wait(0.7); await snap("arms_%d" % i)
+	var foes: Array = game.units.filter(func(u): return u.team == 1 and u.kind == "soldier")
+	for i in 5: foes[i].stand(Vector3(-6 + i * 2.2, 0, 107 - i * 2))
+	p.swap(5); await wait(0.6); p.rotation.y = 0.01; p.pitch = -0.008; await wait(1.0); await snap("arms_6binos"); print("marked ", foes.filter(func(u): return u.seen > game.now).size())
+	p.swap(1); p.aiming = true; await wait(0.6)
+	var d: Vector3 = foes[3].chest() + Vector3.UP * 0.2 - p.cam.global_position; p.rotation.y = atan2(-d.x, -d.z); p.pitch = asin(d.normalized().y); await wait(0.3); await snap("arms_7scope")
+	print("on target ", p.on_target, " at ", d.length()); p.want_fire = true; await wait(0.1); p.want_fire = false; await wait(0.3); print("sniper hit: up ", foes[3].up, " ammo ", p.ammo[1]); await wait(1.0)
+	p.swap(2); p.global_position = Vector3(0, 0.1, 117); p.want_fire = true; p.rotation.y = 0.05; p.pitch = 0; await wait(0.8); await snap("arms_8heavy"); print("heavy fired ", 120 - p.ammo[2]); p.want_fire = false
+	foes[3].stand(Vector3(0.6, 0, 101)); p.swap(4); p.global_position = Vector3(foes[3].global_position.x, 0.1, 121); p.rotation.y = 0.0; p.pitch = 0.12; await wait(0.3); p.want_fire = true; await wait(0.05); p.want_fire = false; await wait(1.1); await snap("arms_90nade"); print("grenade left ", p.spare[4], " foes up ", foes.slice(0, 5).filter(func(u): return u.up).size())
+	game.hud.pick = true; await wait(0.2); await snap("arms_91cards")
+func axes() -> void:
+	for n in ["minigun_b", "wpn_rail_rifle", "wpn_gunnar_rifle", "wpn_twin_cannon", "wpn_charge_cannon"]:
+		var i: Node3D = load("res://assets/slim/%s.scn" % n).instantiate()
+		print(n, " ", BodyDriver.aabb_of(i))
+func guns() -> void:
+	RenderingServer.render_loop_enabled = true
+	var vp := SubViewport.new()
+	vp.size = Vector2i(512, 256); vp.own_world_3d = true; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	var c := Camera3D.new(); vp.add_child(c); c.projection = Camera3D.PROJECTION_ORTHOGONAL; c.look_at_from_position(Vector3(30, 5, 2), Vector3.ZERO)
+	for q in [[Vector3(-40, 60, 0), 1.6], [Vector3(-20, 130, 0), 0.9]]:
+		var l := DirectionalLight3D.new(); l.rotation_degrees = q[0]; l.light_energy = q[1]; vp.add_child(l)
+	var j := 0
+	for n in ["wpn_gunnar_rifle", "mech_gun_futuristic", "wpn_charge_cannon", "wpn_blue_quad_cannon", "rifle", "HL_Asset_GunBattery", "acmec", "teal"]:
+		var i: Node3D = load("res://assets/slim/%s.scn" % n).instantiate()
+		var b := BodyDriver.aabb_of(i)
+		var h := Node3D.new(); vp.add_child(h); h.add_child(i); i.position = -b.get_center()
+		c.size = maxf(b.size.z * 0.55, b.size.y * 1.1)
+		for k in 5: await RenderingServer.frame_post_draw
+		vp.get_texture().get_image().save_png("%s/guns_%d.png" % [out, j]); h.free(); j += 1
+		print(n, b)
+	RenderingServer.render_loop_enabled = false

@@ -18,6 +18,8 @@ var _btn := {}
 var _run := false
 var _home := Vector2(168, 552)
 var big := false              # the full map is open
+var pick := false             # the weapon cards are open
+var _pics := {}
 var mark = null               # a place you marked on it
 
 func _ready() -> void:
@@ -80,10 +82,11 @@ func _input(e: InputEvent) -> void:
 		game.player.look(e.relative * 0.0024)
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
-			KEY_1: if game.player.ride == null: game.player.swap(0)
-			KEY_2:
-				if game.player.ride != null: game.player.ride.second()
-				else: game.player.swap(1)
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6:
+				if game.player.ride == null: game.player.swap(e.physical_keycode - KEY_1)
+				elif e.physical_keycode == KEY_2: game.player.ride.second()
+			KEY_B: if game.player.ride == null: game.player.swap(5 if game.player.weapon != 5 else game.player.last_weapon)
+			KEY_X: if game.player.ride == null: game.player.swap(game.player.last_weapon)
 			KEY_E: game.do_use()
 			KEY_Q: game.player.hook.fire()
 			KEY_R: _reload()
@@ -109,13 +112,24 @@ func _press(i: int, at: Vector2) -> void:
 	if at.x < 214.0 and at.y < 226.0:
 		_open(true)
 		return
+	if game.player.ride == null and game.player.up:
+		if pick:
+			for j in Player.W.size():
+				if _slot(j).has_point(at):
+					game.player.swap(j)
+					game.fx.sound("GMS_SFX_ui_select", game.player.global_position, -6.0)
+			pick = false
+			return
+		if _tab().has_point(at):
+			pick = true
+			return
 	for b in _btn:
 		if at.distance_to(_btn[b][0]) < _btn[b][1] * 1.08:
 			_held[i] = b
 			match b:
 				"swap":
 					if game.player.ride != null: game.player.ride.second()
-					else: game.player.swap(1 - game.player.weapon)
+					else: game.player.swap(game.player.last_weapon)
 				"aim": game.player.aiming = not game.player.aiming
 				"reload": _reload()
 				"hook": game.player.hook.fire()
@@ -127,9 +141,65 @@ func _press(i: int, at: Vector2) -> void:
 		_stick = i; _stick_at = at; _stick_v = Vector2.ZERO
 	else: _look = i
 
+# weapon cards, all six in a row, and the tab above the ammo that opens them
+func _tab() -> Rect2: return Rect2(size.x * 0.5 + 44, size.y - 86, 220, 82)
+func _slot(i: int) -> Rect2:
+	var w := minf(190.0, (size.x - 60.0) / 6.0)
+	return Rect2(size.x * 0.5 + (i - 3) * w + 4, size.y * 0.5 - 70, w - 8, 140)
+
+func _cards(mine: Color) -> void:
+	draw_rect(Rect2(0, size.y * 0.5 - 112, size.x, 206), Color(0.02, 0.03, 0.04, 0.72))
+	txt(F8, Vector2(size.x * 0.5, size.y * 0.5 - 82), "PICK A WEAPON", 20, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	for i in Player.W.size():
+		var r := _slot(i)
+		var q: Dictionary = Player.W[i]
+		var on: bool = i == game.player.weapon
+		draw_rect(r, Color(mine, 0.34) if on else Color(1, 1, 1, 0.08))
+		draw_rect(Rect2(r.position, Vector2(r.size.x, 4)), mine if on else Color(1, 1, 1, 0.25))
+		if not _pics.has(i):
+			var f := "res://assets/ui/w%d.webp" % i
+			_pics[i] = load(f) if ResourceLoader.exists(f) else null
+		if _pics[i] != null: draw_texture_rect(_pics[i], Rect2(r.position + Vector2(r.size.x * 0.5 - 82, 16), Vector2(164, 82)), false)
+		txt(F8, r.position + Vector2(10, 26), str(i + 1), 18, DIM)
+		txt(F6, Vector2(r.get_center().x, r.end.y - 28), q.name, 16, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		if i != 5: txt(F6, Vector2(r.get_center().x, r.end.y - 9), "%d / %d" % [game.player.ammo[i], game.player.spare[i]], 14, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+
+# looking through glass: everything outside the lens is black
+func _scope(c: Vector2, p: Player) -> void:
+	var r := size.y * 0.44
+	var ink := Color(0.0, 0.0, 0.0, 1.0)
+	if p.weapon == 1:
+		draw_arc(c, r + size.x * 0.5, 0, TAU, 72, ink, size.x)
+		draw_arc(c, r, 0, TAU, 72, Color(0, 0, 0, 0.7), 10, true)
+		var red := Color(1.0, 0.25, 0.15) if p.on_target else Color(0.0, 0.0, 0.0, 0.9)
+		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			draw_line(c + d * 14, c + d * r, red, 1.6)
+			draw_line(c + d * r * 0.55, c + d * r, red, 5.0)
+		for i in range(1, 5): draw_line(c + Vector2(-7, i * r * 0.1), c + Vector2(7, i * r * 0.1), red, 1.6)
+		draw_circle(c, 2.0, Color(1.0, 0.25, 0.15))
+	else:
+		var d := r * 0.62                 # two round lenses side by side
+		var up := PackedVector2Array([Vector2(0, c.y), Vector2(0, 0), Vector2(size.x, 0), Vector2(size.x, c.y)])
+		var dn := PackedVector2Array([Vector2(0, c.y), Vector2(0, size.y), Vector2(size.x, size.y), Vector2(size.x, c.y)])
+		var meet := acos(d / r)
+		for i in 25:
+			var a := lerpf(0.0, PI - meet, i / 24.0)
+			up.append(c + Vector2(d + cos(a) * r, -sin(a) * r)); dn.append(c + Vector2(d + cos(a) * r, sin(a) * r))
+		for i in 25:
+			var a := lerpf(meet, PI, i / 24.0)
+			up.append(c + Vector2(-d + cos(a) * r, -sin(a) * r)); dn.append(c + Vector2(-d + cos(a) * r, sin(a) * r))
+		draw_colored_polygon(up, ink); draw_colored_polygon(dn, ink)
+		for i in range(-4, 5):
+			if i != 0: draw_line(c + Vector2(i * 40, -5), c + Vector2(i * 40, 5), Color(1, 1, 1, 0.6), 1.5)
+		draw_line(c + Vector2(-180, 0), c + Vector2(-12, 0), Color(1, 1, 1, 0.6), 1.5); draw_line(c + Vector2(12, 0), c + Vector2(180, 0), Color(1, 1, 1, 0.6), 1.5)
+		var f := -p.cam.global_transform.basis.z
+		var h := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p.cam.global_position, p.cam.global_position + f * 700.0, 1))
+		txt(F8, c + Vector2(0, r * 0.62), "%d m" % p.cam.global_position.distance_to(h.position) if not h.is_empty() else "no range", 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		txt(F6, c + Vector2(0, r * 0.74), "Point at enemies to mark them", 15, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+
 func _reload() -> void:
 	var p: Player = game.player
-	if p.reload <= 0.0 and p.spare[p.weapon] > 0 and p.ammo[p.weapon] < [30, 1][p.weapon]: p.reload = [1.7, 2.4][p.weapon]
+	if p.reload <= 0.0 and p.spare[p.weapon] > 0 and p.ammo[p.weapon] < Player.W[p.weapon].clip and p.ride == null: p.reload = Player.W[p.weapon].load
 
 func _menu(at: Vector2) -> void:
 	if game.over >= 0:
@@ -162,6 +232,9 @@ func _draw() -> void:
 	if big:
 		_big_map()
 		return
+	var glass: bool = p.up and p.ride == null and p.aiming and Player.W[p.weapon].has("scope") and p.cam.fov < 24.0
+	if glass: _scope(c, p)
+	p.gun.scale = Vector3.ONE * (0.001 if glass else 1.0)
 	_top(c)
 	_marks()
 	_map(Vector2(20, 20))
@@ -177,7 +250,7 @@ func _draw() -> void:
 		var ink := Color(1.0, 0.3, 0.2) if p.on_target else INK
 		if not p.aiming:
 			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]: draw_line(c + d * g, c + d * (g + 9), ink, 2.0)
-		draw_circle(c, 1.8, ink)
+		if not glass: draw_circle(c, 1.8, ink)
 		if p.hit_mark > 0.0:
 			for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(c + d * 8, c + d * 16, Color(1, 1, 1, p.hit_mark), 2.5)
 		if p.ride != null:             # the machine's strength, its name and its big weapon
@@ -194,9 +267,9 @@ func _draw() -> void:
 		draw_rect(Rect2(b + Vector2(0, 14), Vector2(160, 4)), PLATE)
 		draw_rect(Rect2(b + Vector2(0, 14), Vector2(160 * p.fuel, 4)), mine)
 		txt(F6, b + Vector2(0, -6), "%d" % ceili(p.hp), 20, INK)
-		if p.ride == null: txt(F8, Vector2(c.x + 60, size.y - 20), "RELOADING" if p.reload > 0 else "%d" % p.ammo[p.weapon], 34 if p.reload <= 0 else 20, INK)
-		if p.reload <= 0 and p.ride == null: txt(F6, Vector2(c.x + 112, size.y - 20), "/ %d" % p.spare[p.weapon], 18, DIM)
-		if p.ride == null: txt(F6, Vector2(c.x + 60, size.y - 54), ["RIFLE", "ROCKET"][p.weapon], 14, DIM)
+		if p.ride == null: txt(F8, Vector2(c.x + 60, size.y - 20), "RELOADING" if p.reload > 0 else ("%d" % p.ammo[p.weapon] if p.weapon != 5 else ""), 34 if p.reload <= 0 else 20, INK)
+		if p.reload <= 0 and p.ride == null and p.weapon != 5: txt(F6, Vector2(c.x + 112, size.y - 20), "/ %d" % p.spare[p.weapon], 18, DIM)
+		if p.ride == null: txt(F6, Vector2(c.x + 60, size.y - 58), Player.W[p.weapon].name + ("   CHANGE" if touch or game.opts.has("touch") else "   1 to 6"), 15, Color(1.0, 0.85, 0.25))
 	else:
 		txt(F8, c + Vector2(0, -10), "YOU'RE DOWN", 44, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		txt(F6, c + Vector2(0, 24), "Back in %d" % ceili(5.0 - p._down), 20, DIM, HORIZONTAL_ALIGNMENT_CENTER)
@@ -204,8 +277,9 @@ func _draw() -> void:
 		var q: Array = game.feed[i]
 		var a := clampf(6.0 - (game.now - q[2]), 0, 1)
 		if a > 0: txt(F6, Vector2(size.x - 24, 96 + i * 24), q[0], 17, Color(q[1], a), HORIZONTAL_ALIGNMENT_RIGHT)
-	if touch or game.opts.has("touch"): _controls(mine)
-	elif game.use != null: txt(F8, Vector2(c.x, c.y + 110), "E   " + game.use.say.call(), 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	if pick and p.ride == null and p.up: _cards(mine)
+	if (touch or game.opts.has("touch")) and not pick: _controls(mine)
+	elif game.use != null and not (touch or pick or game.opts.has("touch")): txt(F8, Vector2(c.x, c.y + 110), "E   " + game.use.say.call(), 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
 
 func p_gun() -> void: game.player.gun.visible = game.live and game.player.up and game.player.ride == null
 
@@ -248,6 +322,12 @@ func _marks() -> void:
 			var at := cam.unproject_position(mp)
 			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -11), at + Vector2(9, 0), at + Vector2(0, 11), at + Vector2(-9, 0)]), Color(1.0, 0.85, 0.25))
 			txt(F6, at + Vector2(0, 30), "%d m" % game.player.global_position.distance_to(mark), 14, Color(1.0, 0.85, 0.25), HORIZONTAL_ALIGNMENT_CENTER)
+	for u in game.units:           # enemies someone marked with the binoculars
+		if u.up and u.team != game.player.team and u.seen > game.now:
+			var h: Vector3 = u.chest() + Vector3.UP * (u.K.h * 0.6 + 0.4)
+			if cam.is_position_behind(h): continue
+			var at := cam.unproject_position(h)
+			draw_colored_polygon(PackedVector2Array([at + Vector2(-8, -12), at + Vector2(8, -12), at + Vector2(0, 0)]), Color(1.0, 0.3, 0.2))
 	for u in game.units:           # names over your own side, close by
 		if u.up and u.team == game.player.team:
 			var h: Vector3 = u.global_position + Vector3.UP * (u._alt + u.K.h + 0.35)
@@ -274,7 +354,7 @@ func _map(at: Vector2) -> void:
 		draw_colored_polygon(pts, Color(0.62, 0.68, 0.74, 0.42))
 	for u in game.units:
 		if not u.up: continue
-		if u.team != p.team and game.now - u.shot_at > 1.5: continue
+		if u.team != p.team and game.now - u.shot_at > 1.5 and u.seen < game.now: continue
 		var q: Vector2 = put.call(u.global_position)
 		if q.length() < r - 4: draw_circle(c + q, 2.8, game.colors[u.team][1])
 	for v in game.vehicles:       # machines you can take
@@ -303,7 +383,7 @@ func _controls(mine: Color) -> void:
 		draw_arc(q[0], q[1], 0, TAU, 40, Color(1, 1, 1, 0.55 if big_one else 0.32), 3 if big_one else 2, true)
 		_icon(b, q[0] + Vector2(0, 0 if big_one or b == "fire2" else -7), 1.5 if big_one else 1.0)
 		if not b in ["fire", "fire2"]:
-			var label: String = {"jump": "JUMP" if game.player.ride == null else "UP", "aim": "AIM", "swap": ["ROCKET", "RIFLE"][game.player.weapon] if game.player.ride == null else (game.player.ride.K.get("b", [""])[0] as String).to_upper(), "reload": "RELOAD", "auto": "AUTO", "hook": "HOOK", "use": game.use.say.call() if game.use != null else ""}[b]
+			var label: String = {"jump": "JUMP" if game.player.ride == null else "UP", "aim": "AIM", "swap": (Player.W[game.player.last_weapon].name as String).split(" ")[0].left(8) if game.player.ride == null else (game.player.ride.K.get("b", [""])[0] as String).to_upper(), "reload": "RELOAD", "auto": "AUTO", "hook": "HOOK", "use": game.use.say.call() if game.use != null else ""}[b]
 			txt(F6, q[0] + Vector2(0, 28), label, 13 if b != "use" else 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	if _btn.has("jump"): draw_arc(_btn.jump[0], _btn.jump[1] - 4, -PI * 0.5, -PI * 0.5 + TAU * (game.player.fuel if game.player.ride == null else game.player.ride.fuel), 30, mine, 3, true)
 
@@ -327,7 +407,7 @@ func _icon(b: String, c: Vector2, k: float) -> void:
 			draw_arc(c, 10, 0, TAU, 28, INK, 2.5, true)
 			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]: draw_line(c + d * 6, c + d * 16, INK, 2.5)
 		"swap":
-			if game.player.weapon == 0:    # you'd be picking the rocket
+			if game.player.last_weapon == 3 or game.player.ride != null:    # you'd be picking the rocket
 				draw_rect(Rect2(c + Vector2(-13, -4), Vector2(19, 8)), INK)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(7, -5), c + Vector2(17, 0), c + Vector2(7, 5)]), INK)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-13, -4), c + Vector2(-17, -10), c + Vector2(-7, -4)]), INK)
@@ -408,7 +488,7 @@ func _big_map() -> void:
 		if s.kind == "span" and not s.dead: draw_rect(Rect2(_put(s.global_position + Vector3(10, 0, -5.9)), Vector2(11.8, 20) * k), Color(0.36, 0.72, 0.82, 0.75))
 	for x in [-120, 70]: draw_rect(Rect2(_put(Vector3(x + 50, 0, -5.9)), Vector2(11.8, 50) * k), Color(0.36, 0.72, 0.82, 0.45))
 	for u in game.units:
-		if u.up and (u.team == p.team or game.now - u.shot_at < 1.5): draw_circle(_put(u.global_position), 4.0, game.colors[u.team][1])
+		if u.up and (u.team == p.team or game.now - u.shot_at < 1.5 or u.seen > game.now): draw_circle(_put(u.global_position), 4.0, game.colors[u.team][1])
 	for i in 5:
 		var at := _put(Plan.FLAGS[i][2])
 		draw_arc(at, 17.0 * k, 0, TAU, 36, Color(1, 1, 1, 0.35), 1.5, true)

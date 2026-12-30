@@ -21,4 +21,4 @@ A near-future conquest shooter for phones and computers, made in Godot 4.3. Play
 `godot --path . -- --test=war --out=/tmp/shots` plays a battle and takes pictures. Other tests: `look`, `boom`, `bots`, `cover`, `rooms`, `shell`, `garage`, `drive`.
 
 ## Next
-Sniper rifle, binoculars and weapon selection; team colors.
+Bomb and hostage modes; team colors.

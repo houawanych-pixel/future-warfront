@@ -463,7 +463,7 @@ func _look(skin: Material, mesh: MeshInstance3D) -> void:
 		"mech":
 			_body = BodyDriver.new()
 			rig.add_child(_body)
-			_body.setup(load("res://assets/slim/%s.scn" % ["tan_navy", "orange"][maxi(team, 0)]), 6.4, preload("res://assets/slim/minigun_b.scn"), 3.7)
+			_body.setup(load("res://assets/slim/%s.scn" % ["tan_navy", "orange"][maxi(team, 0)]), 6.4, preload("res://assets/slim/mech_gun_futuristic.scn"), 3.7)
 			_body.crouch = 0.7
 		"jet":
 			var n: Node3D = load("res://assets/slim/%s.scn" % ["HL_Unity_Fighter_L3", "HL_Imperium_Fighter_L3"][maxi(team, 0)]).instantiate()
