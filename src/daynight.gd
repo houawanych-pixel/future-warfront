@@ -1,0 +1,99 @@
+class_name DayNight
+extends Node3D
+# One full day in eight minutes, round and round. hour runs 0 to 24.
+const DAY := 480.0
+# hour: sky top, horizon, glow, light colour, light strength, ambient colour, ambient strength
+const KEYS := [
+	[0.0, Color(0.012, 0.02, 0.05), Color(0.045, 0.065, 0.115), Color(0, 0, 0), Color(0.55, 0.68, 1.0), 0.34, Color(0.32, 0.42, 0.68), 0.58],
+	[5.0, Color(0.03, 0.05, 0.12), Color(0.16, 0.14, 0.2), Color(0.2, 0.08, 0.05), Color(0.55, 0.65, 1.0), 0.2, Color(0.36, 0.42, 0.62), 0.45],
+	[6.4, Color(0.13, 0.22, 0.42), Color(0.78, 0.42, 0.25), Color(1.0, 0.45, 0.16), Color(1.0, 0.6, 0.35), 0.75, Color(0.56, 0.54, 0.66), 0.5],
+	[8.5, Color(0.15, 0.33, 0.62), Color(0.62, 0.66, 0.68), Color(0.8, 0.6, 0.35), Color(1.0, 0.88, 0.72), 1.25, Color(0.62, 0.7, 0.84), 0.55],
+	[13.0, Color(0.14, 0.34, 0.66), Color(0.58, 0.68, 0.76), Color(0.5, 0.45, 0.35), Color(1.0, 0.96, 0.89), 1.4, Color(0.64, 0.73, 0.88), 0.58],
+	[17.0, Color(0.17, 0.3, 0.55), Color(0.74, 0.6, 0.46), Color(0.95, 0.6, 0.25), Color(1.0, 0.82, 0.58), 1.25, Color(0.64, 0.66, 0.76), 0.54],
+	[19.0, Color(0.12, 0.14, 0.32), Color(0.8, 0.33, 0.16), Color(1.0, 0.35, 0.1), Color(1.0, 0.5, 0.26), 0.7, Color(0.52, 0.45, 0.58), 0.48],
+	[20.4, Color(0.03, 0.045, 0.12), Color(0.2, 0.13, 0.19), Color(0.22, 0.07, 0.06), Color(0.55, 0.62, 0.95), 0.16, Color(0.36, 0.4, 0.62), 0.43],
+	[24.0, Color(0.012, 0.02, 0.05), Color(0.045, 0.065, 0.115), Color(0, 0, 0), Color(0.55, 0.68, 1.0), 0.34, Color(0.32, 0.42, 0.68), 0.58]]
+var hour := 9.0
+var night := 0.0
+var speed := 1.0
+var sun := DirectionalLight3D.new()
+var env := Environment.new()
+var smat := ShaderMaterial.new()
+var skins: Array = []          # every material with a "night" setting
+var vfx_mat: ShaderMaterial
+var _t := 0.0
+var _said := -1.0
+
+func _ready() -> void:
+	add_child(sun)
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if OS.has_feature("web") else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 95.0
+	sun.shadow_bias = 0.06
+	sun.shadow_normal_bias = 1.6
+	smat.shader = preload("res://shaders/sky.gdshader")
+	var sky := Sky.new()
+	sky.sky_material = smat
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_white = 1.6
+	env.fog_enabled = true
+	env.fog_density = 0.0026
+	env.fog_sky_affect = 0.0
+	env.fog_aerial_perspective = 0.0
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	apply()
+
+func _process(dt: float) -> void:
+	hour = fposmod(hour + dt * speed * 24.0 / DAY, 24.0)
+	_t += dt
+	if _t > 0.1:
+		_t = 0.0
+		apply()
+
+func clock() -> String:
+	return "%02d:%02d" % [int(hour), int(fposmod(hour, 1.0) * 60.0)]
+
+func apply() -> void:
+	var i := 0
+	while hour > KEYS[i + 1][0]: i += 1
+	var a: Array = KEYS[i]; var b: Array = KEYS[i + 1]
+	var k := smoothstep(0.0, 1.0, (hour - a[0]) / (b[0] - a[0]))
+	var ang := (hour - 6.0) / 24.0 * TAU          # up at six, down at seven
+	ang = (hour - 5.7) / 14.0 * PI if hour > 5.7 and hour < 19.7 else PI + fposmod(hour - 19.7, 24.0) / 10.0 * PI
+	var dir := Vector3(cos(ang), sin(ang) * 0.86, 0.42).normalized()
+	var day := dir.y > 0.0
+	var from := dir if day else Vector3(-dir.x, -dir.y, -dir.z)
+	from.y = maxf(from.y, 0.16)
+	sun.look_at_from_position(from.normalized() * 10.0, Vector3.ZERO)
+	sun.light_color = (a[4] as Color).lerp(b[4], k)
+	sun.light_energy = lerpf(a[5], b[5], k) * smoothstep(0.0, 0.09, absf(dir.y))
+	var hz: Color = (a[2] as Color).lerp(b[2], k)
+	smat.set_shader_parameter("top", (a[1] as Color).lerp(b[1], k))
+	smat.set_shader_parameter("low", hz)
+	smat.set_shader_parameter("glow", (a[3] as Color).lerp(b[3], k))
+	smat.set_shader_parameter("sun_dir", dir)
+	smat.set_shader_parameter("drift", Time.get_ticks_msec() * 0.000006)
+	env.ambient_light_color = (a[6] as Color).lerp(b[6], k)
+	env.ambient_light_energy = lerpf(a[7], b[7], k)
+	env.fog_light_color = hz
+	night = 1.0 - smoothstep(-0.05, 0.16, dir.y)
+	smat.set_shader_parameter("night", night)
+	if absf(night - _said) > 0.01:
+		_said = night
+		for m in skins: m.set_shader_parameter("night", night)
+	if vfx_mat != null:
+		vfx_mat.set_shader_parameter("sun", sun.light_color * clampf(sun.light_energy * 0.85, 0.14, 1.0))
+		vfx_mat.set_shader_parameter("sky", env.ambient_light_color * clampf(env.ambient_light_energy * 1.1, 0.12, 0.7))
+
+func watch(m: ShaderMaterial) -> ShaderMaterial:
+	m.set_shader_parameter("night", night)
+	skins.append(m)
+	return m

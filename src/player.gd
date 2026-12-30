@@ -1,0 +1,195 @@
+class_name Player
+extends CharacterBody3D
+# You: first person on foot, in an exosuit. Higher jump, hold jump to hover on the backpack, let it run down to glide.
+var game: Node
+var team := 0
+var hp := 100.0
+var up := true
+var kind := "soldier"
+var K := {"h": 1.8, "r": 0.45}
+var cam := Camera3D.new()
+var gun := Node3D.new()
+var guns: Array = []
+var weapon := 0
+var ammo := [30, 1]
+var spare := [240, 8]
+var reload := 0.0
+var fuel := 1.0
+var pitch := 0.0
+var last_hit := -99.0
+var hurt_from := Vector3.ZERO
+var want_move := Vector2.ZERO
+var want_jump := false
+var want_fire := false
+var want_sprint := false
+var aiming := false
+var _jumped := false
+var _cool := 0.0
+var _kick := 0.0
+var _bob := 0.0
+var _step := 0.0
+var _down := 0.0
+var _hiss := 0.0
+var hit_mark := 0.0
+var speed_k := 1.0
+
+func _ready() -> void:
+	collision_layer = 2
+	collision_mask = 1
+	floor_max_angle = deg_to_rad(52)
+	floor_snap_length = 0.5
+	var cs := CollisionShape3D.new()
+	var c := CapsuleShape3D.new()
+	c.radius = 0.38; c.height = 1.8
+	cs.shape = c
+	cs.position.y = 0.9
+	add_child(cs)
+	add_child(cam)
+	cam.position.y = 1.66
+	cam.fov = 72.0
+	cam.near = 0.04
+	cam.far = 700.0
+	cam.add_child(gun)
+	for q in [["wpn_gunnar_rifle", 0.86], ["wpn_twin_cannon", 1.0]]:
+		var n: Node3D = load("res://assets/slim/%s.scn" % q[0]).instantiate()
+		var b := BodyDriver.aabb_of(n)
+		var h := Node3D.new()
+		h.add_child(n)
+		var k: float = q[1] / b.size.z
+		n.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * k), Vector3.ZERO) * Transform3D(Basis(), -b.get_center())
+		for m in n.find_children("*", "GeometryInstance3D", true, false): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gun.add_child(h)
+		guns.append(h)
+	swap(0)
+
+func swap(i: int) -> void:
+	weapon = i
+	reload = 0.0
+	for j in guns.size(): guns[j].visible = j == i
+	_kick = 1.4
+
+func chest() -> Vector3: return global_position + Vector3.UP * 1.2
+func eye() -> Vector3: return cam.global_position
+
+func look(d: Vector2) -> void:
+	var k := 0.5 if aiming else 1.0
+	rotation.y -= d.x * k
+	pitch = clampf(pitch - d.y * k, -1.45, 1.45)
+
+func spawn(at: Vector3) -> void:
+	global_position = at + Vector3.UP * 0.1
+	velocity = Vector3.ZERO
+	rotation.y = 0.0 if at.z > 0 else PI
+	hp = 100.0; up = true; fuel = 1.0
+	ammo = [30, 1]; spare = [240, 8]
+	cam.rotation = Vector3.ZERO
+	cam.position.y = 1.66
+	gun.visible = true
+	pitch = 0.0
+
+func hurt(d: float, from: Vector3, who = null, _blast := false) -> void:
+	if not up: return
+	hp -= d
+	last_hit = game.now
+	hurt_from = from
+	game.fx.shake = maxf(game.fx.shake, 0.18)
+	if hp <= 0.0:
+		up = false
+		_down = 0.0
+		gun.visible = false
+		game.killed(self, who)
+
+func _physics_process(dt: float) -> void:
+	if not up:
+		_down += dt
+		cam.position.y = lerpf(cam.position.y, 0.35, 1.0 - exp(-4.0 * dt))
+		cam.rotation.z = lerpf(cam.rotation.z, 1.1, 1.0 - exp(-4.0 * dt))
+		velocity = Vector3(0, velocity.y - 20 * dt, 0)
+		move_and_slide()
+		if _down > 5.0 and game.live: spawn(game.spawn_point(team, true))
+		return
+	if game.now - last_hit > 5.0: hp = minf(100.0, hp + dt * 14.0)
+	var m := want_move.limit_length(1.0)
+	var dir := (global_transform.basis * Vector3(m.x, 0, m.y))
+	var top := (9.0 if want_sprint and m.y < -0.5 and not aiming else 5.6) * (0.6 if aiming else 1.0) * speed_k
+	var flat := Vector3(velocity.x, 0, velocity.z)
+	flat = flat.lerp(dir * top, 1.0 - exp(-(11.0 if is_on_floor() else 3.0) * dt))
+	var vy := velocity.y
+	var fx: Fx = game.fx
+	if is_on_floor():
+		fuel = minf(1.0, fuel + dt * 0.9)
+		if want_jump and not _jumped:
+			vy = 9.6                       # the suit's legs: about four and a half metres
+			fx.sound("boost_whoosh", global_position, -10.0, 1.2, 10.0)
+			fx.puff(global_position + Vector3.UP * 0.2, 1.2, Color(0.6, 0.57, 0.53, 0.7), 1.4, 0.2)
+		if vy < 0.0: vy = -1.0
+	else:
+		if want_jump and vy < 5.0 and fuel > 0.0:      # hover pack
+			fuel -= dt * 0.42
+			vy = move_toward(vy, 4.2, dt * 30.0)
+			_hiss -= dt
+			if _hiss <= 0.0:
+				_hiss = 0.5
+				fx.sound("thruster_roar_1", global_position, -16.0, 1.5, 8.0)
+		else:
+			vy -= 19.0 * dt
+			if want_jump: vy = maxf(vy, -3.0)          # glide
+	_jumped = want_jump
+	velocity = Vector3(flat.x, vy, flat.z)
+	var fall := vy
+	var was := is_on_floor()
+	move_and_slide()
+	if is_on_floor() and not was and fall < -7.0:
+		fx.jolt(0.2, global_position)
+		fx.sound("HLRTS_SFX_mech_landing", global_position, -16.0, 1.6, 8.0)
+	global_position.x = clampf(global_position.x, -Plan.HALF.x, Plan.HALF.x)
+	global_position.z = clampf(global_position.z, -Plan.HALF.y, Plan.HALF.y)
+	if global_position.y < -5.0: spawn(game.spawn_point(team, true))
+	_shoot(dt)
+	_view(dt, flat.length())
+
+func _shoot(dt: float) -> void:
+	_cool -= dt
+	if reload > 0.0:
+		reload -= dt
+		if reload <= 0.0:
+			var full: int = [30, 1][weapon]
+			var n := mini(full - ammo[weapon], spare[weapon])
+			ammo[weapon] += n; spare[weapon] -= n
+		return
+	if ammo[weapon] <= 0:
+		if spare[weapon] > 0: reload = [1.7, 2.4][weapon]
+		return
+	if not want_fire or _cool > 0.0 or not game.live: return
+	var from := cam.global_position
+	var f := -cam.global_transform.basis.z
+	ammo[weapon] -= 1
+	_kick = 1.0
+	if weapon == 1:
+		_cool = 0.5
+		game.fire_rocket(from + f * 1.0 + cam.global_transform.basis.x * 0.2, f, team, self)
+		return
+	_cool = 0.092
+	var sp := (0.004 if aiming else 0.016) + velocity.length() * 0.0011
+	f = (f + cam.global_transform.basis.x * randfn(0, sp) + cam.global_transform.basis.y * randfn(0, sp)).normalized()
+	pitch = minf(1.45, pitch + 0.0045)
+	var muzzle: Vector3 = gun.global_transform * Vector3(0, 0.03, -0.5)
+	game.fx.sound("rifle_semi_1", muzzle, -5.0, 1.0, 18.0)
+	game.fx.flash(muzzle, 0.34, Color(1.0, 0.8, 0.5))
+	game.shoot(from, f, muzzle, team, self, 25.0)
+
+func _view(dt: float, sp: float) -> void:
+	cam.position.y = lerpf(cam.position.y, 1.66, 1.0 - exp(-12.0 * dt))
+	_kick = maxf(0.0, _kick - dt * 7.0)
+	hit_mark = maxf(0.0, hit_mark - dt * 4.0)
+	if is_on_floor(): _bob += dt * sp * 1.25
+	_step += dt * sp if is_on_floor() else 0.0
+	var a := clampf(sp / 9.0, 0, 1) * (0.2 if aiming else 1.0)
+	var s: float = game.fx.shake
+	cam.rotation = Vector3(pitch + randf_range(-1, 1) * s * 0.03, randf_range(-1, 1) * s * 0.03, randf_range(-1, 1) * s * 0.03)
+	cam.fov = lerpf(cam.fov, 46.0 if aiming else (78.0 if want_sprint and sp > 7 else 72.0), 1.0 - exp(-12.0 * dt))
+	var rest := Vector3(0.0, -0.17, -0.5) if aiming else Vector3(0.24, -0.25, -0.58)
+	if reload > 0.0: rest += Vector3(0, -0.16, 0.06)
+	rest += Vector3(sin(_bob) * 0.014, -absf(cos(_bob)) * 0.014, 0) * a + Vector3(0, 0, 0.06) * _kick
+	gun.position = gun.position.lerp(rest, 1.0 - exp(-18.0 * dt))
+	gun.rotation.x = lerpf(gun.rotation.x, (0.5 if reload > 0.0 else 0.0) + _kick * 0.04, 1.0 - exp(-14.0 * dt))
