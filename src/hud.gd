@@ -246,6 +246,18 @@ func _menu(at: Vector2) -> void:
 	if game.over >= 0:
 		get_tree().reload_current_scene()
 		return
+	for i in 3:
+		if _mode_card(i).has_point(at):
+			game.mode = MODES[i][0]
+			game.fx.sound("GMS_SFX_ui_select", game.player.global_position, -4.0)
+			return
+	for t in 2:
+		for s in 2:
+			for i in 8:
+				if _swatch(t, s, i).grow(3).has_point(at):
+					game.choose(t, s, i)
+					game.fx.sound("GMS_SFX_ui_click", game.player.global_position, -4.0)
+					return
 	for t in 2:
 		if _card(t).has_point(at):
 			game.fx.sound("GMS_SFX_ui_confirm", game.player.global_position)
@@ -254,7 +266,16 @@ func _menu(at: Vector2) -> void:
 
 func _card(t: int) -> Rect2:
 	var w := minf(300.0, size.x * 0.3)
-	return Rect2(size.x * 0.5 + (-w - 10 if t == 0 else 10.0), size.y * 0.6, w, 92)
+	return Rect2(size.x * 0.5 + (-w - 10 if t == 0 else 10.0), size.y * 0.55, w, 84)
+
+const MODES := [["conquest", "CONQUEST", "Hold the flags, 20 against 20"], ["bomb", "BOMB", "Plant it or stop it, one life a round"], ["hostage", "HOSTAGE", "Get three people out, or keep them"]]
+func _mode_card(i: int) -> Rect2:
+	var w := minf(270.0, size.x * 0.27)
+	return Rect2(size.x * 0.5 + (i - 1.5) * (w + 10) + 5, size.y * 0.33, w, 74)
+func _swatch(t: int, s: int, i: int) -> Rect2:
+	var c := _card(t)
+	var w := c.size.x / 8.0
+	return Rect2(c.position.x + i * w + 2, c.end.y + 26 + s * 58, w - 4, 32)
 
 func txt(f: Font, at: Vector2, s: String, px: int, c: Color, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
 	if al == HORIZONTAL_ALIGNMENT_CENTER: at.x -= 300; w = 600
@@ -312,7 +333,7 @@ func _draw() -> void:
 		if p.ride == null: txt(F6, Vector2(c.x + 60, size.y - 58), Player.W[p.weapon].name + ("   CHANGE" if touch or game.opts.has("touch") else "   1 to 6"), 15, Color(1.0, 0.85, 0.25))
 	else:
 		txt(F8, c + Vector2(0, -10), "YOU'RE DOWN", 44, INK, HORIZONTAL_ALIGNMENT_CENTER)
-		txt(F6, c + Vector2(0, 24), "Back in %d" % ceili(5.0 - p._down), 20, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+		txt(F6, c + Vector2(0, 24), "Back in %d" % ceili(5.0 - p._down) if game.rounds == null else "You're back next round", 20, DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	if game.bridge != null and game.bridge.note != "": txt(F6, Vector2(24, size.y - 10), game.bridge.note, 12, DIM)
 	for i in game.feed.size():
 		var q: Array = game.feed[i]
@@ -324,7 +345,41 @@ func _draw() -> void:
 
 func p_gun() -> void: game.player.gun.visible = game.live and game.player.up and game.player.ride == null
 
+func _round_top(c: Vector2) -> void:
+	var r: Rounds = game.rounds
+	for i in 2:
+		var s := -1.0 if i == 0 else 1.0
+		draw_rect(Rect2(c.x + s * 98 - 46, 14, 92, 46), Color(game.colors[i][0], 0.95))
+		txt(F8, Vector2(c.x + s * 98, 50), str(r.wins[i]), 36, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		var n: int = game.units.filter(func(u): return u.up and u.team == i).size() + (1 if game.player.up and game.player.team == i else 0)
+		for j in 8: draw_rect(Rect2(c.x + s * (152 + j * 13) - 4, 24, 9, 24), Color(game.colors[i][1], 0.95 if j < n else 0.18))
+	var t: float = r.bomb_t if r.planted else r.left
+	txt(F8, Vector2(c.x, 48), "%d:%02d" % [int(maxf(t, 0) / 60.0), int(maxf(t, 0)) % 60], 30, Color(1.0, 0.35, 0.25) if r.planted else INK, HORIZONTAL_ALIGNMENT_CENTER)
+	txt(F6, Vector2(c.x, 86), r.head(), 20, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	if r.worker == game.player:
+		draw_rect(Rect2(c.x - 130, size.y * 0.5 + 60, 260, 14), PLATE)
+		draw_rect(Rect2(c.x - 130, size.y * 0.5 + 60, 260 * r.work / (5.0 if r.planted else 3.0), 14), Color(1.0, 0.85, 0.25))
+		txt(F6, Vector2(c.x, size.y * 0.5 + 98), "Hold still", 18, INK, HORIZONTAL_ALIGNMENT_CENTER)
+
+func _spots() -> Array:        # places that matter this round: [where, letter, color]
+	var r: Rounds = game.rounds
+	if r.kind == "bomb":
+		if r.planted: return [[r.bomb_at, "!", Color(1.0, 0.3, 0.2)]]
+		var o := [[Rounds.SITES[0], "A", Color(0.95, 0.8, 0.25)], [Rounds.SITES[1], "B", Color(0.95, 0.8, 0.25)]]
+		if r.carrier == null and game.player.team == 1: o.append([r.bomb_at, "!", Color(1.0, 0.3, 0.2)])
+		return o
+	var q := [[Rounds.SAFE, "S", Color(0.3, 0.9, 0.45)]]
+	for p in r.people: if p.up: q.append([p.global_position, "H", Color(0.95, 0.8, 0.25)])
+	return q
+
+func _dot(at: Vector2, q: Array, px: float) -> void:
+	draw_circle(at, px, q[2])
+	txt(F8, at + Vector2(0, px * 0.42), q[1], int(px * 1.2), Color(0.05, 0.06, 0.08), HORIZONTAL_ALIGNMENT_CENTER)
+
 func _top(c: Vector2) -> void:
+	if game.rounds != null:
+		_round_top(c)
+		return
 	var t: Array = game.tickets
 	for i in 2:
 		var s := -1.0 if i == 0 else 1.0
@@ -350,7 +405,14 @@ func _flag(at: Vector2, i: int, r: float) -> void:
 
 func _marks() -> void:
 	var cam: Camera3D = game.player.cam
-	for i in 5:
+	if game.rounds != null:
+		for q in _spots():
+			var w: Vector3 = q[0] + Vector3.UP * 2.6
+			if cam.is_position_behind(w): continue
+			var at := cam.unproject_position(w).clamp(Vector2(20, 100), size - Vector2(20, 110))
+			_dot(at, q, 13)
+			txt(F6, at + Vector2(0, 32), "%d m" % game.player.global_position.distance_to(q[0]), 13, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	for i in (5 if game.rounds == null else 0):
 		var p: Vector3 = Plan.FLAGS[i][2] + Vector3.UP * 13.0
 		if cam.is_position_behind(p): continue
 		var at := cam.unproject_position(p)
@@ -402,7 +464,8 @@ func _map(at: Vector2) -> void:
 		if not v.up or v.driver != null or v.team < 0: continue
 		var q: Vector2 = put.call(v.global_position)
 		if q.length() < r - 6: draw_rect(Rect2(c + q - Vector2(3.5, 3.5), Vector2(7, 7)), Color(1.0, 0.85, 0.25))
-	for i in 5:
+	if game.rounds != null: for q in _spots(): _dot(c + (put.call(q[0]) as Vector2).limit_length(r - 4), q, 9)
+	for i in (5 if game.rounds == null else 0):
 		var q: Vector2 = put.call(Plan.FLAGS[i][2])
 		_flag(c + q.limit_length(r - 4), i, 9)
 	draw_primitive(PackedVector2Array([c + Vector2(0, -8), c + Vector2(5.5, 6), c + Vector2(-5.5, 6)]), PackedColorArray([INK, INK, INK]), PackedVector2Array())
@@ -503,7 +566,7 @@ func _big_tap(at: Vector2) -> void:
 func where() -> String:
 	var p: Vector3 = game.player.global_position
 	for t in 2:
-		if absf(p.z - Plan.HQ[t].z) < 22.0 and absf(p.x) < 74.0: return "You are in the %s base" % ["blue", "red"][t]
+		if absf(p.z - Plan.HQ[t].z) < 22.0 and absf(p.x) < 74.0: return "You are in the %s base" % (game.names[t] as String).to_lower()
 	var best: Array = Plan.FLAGS[0]
 	for f in Plan.FLAGS:
 		if p.distance_to(f[2]) < p.distance_to(best[2]): best = f
@@ -526,7 +589,7 @@ func _big_map() -> void:
 	for t in 2:
 		var a := _put(Vector3(72, 0, -236 if t == 0 else 197))
 		draw_rect(Rect2(a, Vector2(39, 144) * k), Color(game.colors[t][0], 0.45))
-		txt(F6, a + Vector2(19.5 * k, -8), "%s BASE" % ["BLUE", "RED"][t], 15, game.colors[t][1], HORIZONTAL_ALIGNMENT_CENTER)
+		txt(F6, a + Vector2(19.5 * k, -8), "%s BASE" % game.names[t], 15, game.colors[t][1], HORIZONTAL_ALIGNMENT_CENTER)
 	for s in game.city.structures:
 		if s.kind == "span": continue
 		var h := Vector2(s.size.x, s.size.z) * 0.5 * k
@@ -542,7 +605,8 @@ func _big_map() -> void:
 	for x in [-120, 70]: draw_rect(Rect2(_put(Vector3(x + 50, 0, -5.9)), Vector2(11.8, 50) * k), Color(0.36, 0.72, 0.82, 0.45))
 	for u in game.units:
 		if u.up and (u.team == p.team or game.now - u.shot_at < 1.5 or u.seen > game.now): draw_circle(_put(u.global_position), 4.0, game.colors[u.team][1])
-	for i in 5:
+	if game.rounds != null: for q in _spots(): _dot(_put(q[0]), q, 16)
+	for i in (5 if game.rounds == null else 0):
 		var at := _put(Plan.FLAGS[i][2])
 		draw_arc(at, 17.0 * k, 0, TAU, 36, Color(1, 1, 1, 0.35), 1.5, true)
 		_flag(at, i, 18)
@@ -570,19 +634,33 @@ func _big_map() -> void:
 
 func _front() -> void:
 	var c := size * 0.5
-	draw_rect(Rect2(0, size.y * 0.24, size.x, size.y * 0.62), Color(0.02, 0.03, 0.04, 0.62))
+	draw_rect(Rect2(0, 0, size.x, size.y), Color(0.02, 0.03, 0.04, 0.62))
 	if game.over >= 0:
-		txt(F8, Vector2(c.x, size.y * 0.42), "%s WINS" % ["BLUE", "RED"][game.over], 72, game.colors[game.over][1], HORIZONTAL_ALIGNMENT_CENTER)
+		txt(F8, Vector2(c.x, size.y * 0.42), "%s WINS" % game.names[game.over], 72, game.colors[game.over][1], HORIZONTAL_ALIGNMENT_CENTER)
 		txt(F6, Vector2(c.x, size.y * 0.5), "%d kills, %d deaths" % [game.score.kills, game.score.deaths], 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		txt(F6, Vector2(c.x, size.y * 0.66), "Tap to play again", 22, DIM, HORIZONTAL_ALIGNMENT_CENTER)
 		return
-	txt(F8, Vector2(c.x, size.y * 0.4), "FUTURE WARFRONT", 72, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	txt(F6, Vector2(c.x, size.y * 0.47), "Hold the flags. Run the other side out of tickets.", 22, DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	txt(F6, Vector2(c.x, size.y * 0.565), "Pick your side", 20, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	txt(F8, Vector2(c.x, size.y * 0.23), "FUTURE WARFRONT", 72, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	txt(F6, Vector2(c.x, size.y * 0.3), "Pick the game", 20, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	for i in 3:
+		var r := _mode_card(i)
+		var on: bool = game.mode == MODES[i][0]
+		draw_rect(r, Color(0.95, 0.8, 0.25) if on else Color(1, 1, 1, 0.12))
+		var ink := Color(0.06, 0.07, 0.09) if on else INK
+		draw_string(F8, r.position + Vector2(0, 34), MODES[i][1], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, ink)
+		draw_string(F6, r.position + Vector2(0, 59), MODES[i][2], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color(ink, 0.8))
+	txt(F6, Vector2(c.x, size.y * 0.52), {"conquest": "Pick your side to start", "bomb": "Left side guards, right side plants. Pick yours to start", "hostage": "Left side rescues, right side holds. Pick yours to start"}[game.mode], 20, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	for t in 2:
 		var r := _card(t)
 		draw_rect(r, game.colors[t][0])
 		draw_rect(Rect2(r.position, Vector2(r.size.x, 7)), game.colors[t][1])
-		txt(F8, r.get_center() + Vector2(0, 16), ["BLUE", "RED"][t], 40, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	txt(F6, Vector2(c.x, size.y * 0.82), "Hold JUMP in the air to hover, then glide" if touch else "WASD, mouse, Shift to run, 1 and 2 to switch. Hold Space in the air to hover, then glide", 17, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+		txt(F8, r.get_center() + Vector2(0, 16), game.names[t], 40, INK if game.picks[t][0] != 6 else Color(0.08, 0.09, 0.1), HORIZONTAL_ALIGNMENT_CENTER)
+		for s in 2:
+			txt(F6, _swatch(t, s, 0).position + Vector2(0, -6), ["Main color", "Second color"][s], 14, DIM)
+			for i in 8:
+				var w := _swatch(t, s, i)
+				draw_rect(w, game.PAINT[i][1 + s])
+				if game.picks[t][s] == i: draw_rect(w.grow(2), INK, false, 3.0)
+				if s == 0 and game.picks[1 - t][0] == i: draw_line(w.position, w.end, Color(0, 0, 0, 0.8), 3.0)
+	txt(F6, Vector2(c.x, size.y * 0.955), "Hold JUMP in the air to hover, then glide" if touch else "WASD, mouse, Shift to run, 1 and 2 to switch. Hold Space in the air to hover, then glide", 17, DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	txt(F6, Vector2(size.x - 16, size.y - 14), game.VERSION, 14, DIM, HORIZONTAL_ALIGNMENT_RIGHT)

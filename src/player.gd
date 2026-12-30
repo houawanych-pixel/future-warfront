@@ -186,8 +186,8 @@ func spawn(at: Vector3) -> void:
 	rotation.y = 0.0 if at.z > 0 else PI
 	hp = 100.0; up = true; fuel = 1.0
 	fill()
-	cam.rotation = Vector3.ZERO
-	cam.position.y = 1.66
+	cam.top_level = false
+	cam.transform = Transform3D(Basis(), Vector3(0, 1.66, 0))
 	gun.visible = true
 	pitch = 0.0
 
@@ -218,7 +218,8 @@ func _physics_process(dt: float) -> void:
 		cam.rotation.z = lerpf(cam.rotation.z, 1.1, 1.0 - exp(-4.0 * dt))
 		velocity = Vector3(0, velocity.y - 20 * dt, 0)
 		move_and_slide()
-		if _down > 5.0 and game.live: spawn(game.spawn_point(team, true))
+		if game.rounds != null and _down > 2.5: _follow(dt)
+		elif _down > 5.0 and game.live: spawn(game.spawn_point(team, true))
 		return
 	if game.now - last_hit > 5.0: hp = minf(100.0, hp + dt * 14.0)
 	var m := want_move.limit_length(1.0)
@@ -265,6 +266,15 @@ func _physics_process(dt: float) -> void:
 	fresh -= dt
 	_shoot(dt)
 	_view(dt, flat.length())
+
+func _follow(dt: float) -> void:      # out for this round: watch a teammate
+	var m = game.units.filter(func(u): return u.up and u.team == team and u.kind != "drone")
+	if m.is_empty(): return
+	cam.top_level = true
+	var b := Basis(Vector3.UP, rotation.y) * Basis(Vector3.RIGHT, pitch)
+	var eye_at: Vector3 = m[0].global_position + Vector3.UP * 2.0
+	var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye_at, eye_at + b.z * 4.5, 1))
+	cam.global_transform = Transform3D(b, cam.global_position.lerp(eye_at + b.z * 4.5 if h.is_empty() else h.position - b.z * 0.3, 1.0 - exp(-10.0 * dt)))
 
 func _break_glass() -> void:      # swinging in through a window
 	var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(chest(), chest() + velocity.normalized() * 2.2, 8))

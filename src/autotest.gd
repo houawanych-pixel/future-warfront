@@ -455,3 +455,41 @@ func eyes() -> void:
 	p.tools.toggle("light"); await wait(0.3); await snap("eyes_5light")
 	p.tools.toggle("laser"); await wait(0.2); await snap("eyes_6laser")
 	p.tools.toggle("light"); p.tools.toggle("night"); await wait(0.4); await snap("eyes_7goggles")
+func menu() -> void:
+	game.opts["touch"] = "1"; await wait(0.3); await snap("menu_0")
+	game.hud._menu(game.hud._mode_card(1).get_center()); game.hud._menu(game.hud._swatch(0, 0, 2).get_center()); game.hud._menu(game.hud._swatch(0, 1, 3).get_center()); game.hud._menu(game.hud._swatch(1, 0, 4).get_center()); game.hud._menu(game.hud._swatch(1, 0, 2).get_center())
+	await wait(0.2); await snap("menu_1"); print("names ", game.names, " mode ", game.mode)
+	game.hud._menu(game.hud._card(1).get_center()); await wait(1.0); await snap("menu_2bomb")
+	var r: Rounds = game.rounds
+	print("carrier me ", r.carrier == game.player, " units ", game.units.size())
+	game.player.global_position = Rounds.SITES[r.plan] + Vector3(2, 0.2, 2); await wait(0.4); print("use ", game.use.say.call() if game.use != null else "none"); game.do_use(); await wait(1.5); await snap("menu_3plant"); await wait(2.2); print("planted ", r.planted, " ", r.head()); await snap("menu_4planted")
+	game.player.global_position = Vector3(0, 0.2, 60)
+	for i in 60: await wait(1.0); game.player.hp = 100; if r.phase == "end": break
+	print("round over: ", r.line, " wins ", r.wins); await snap("menu_5end"); await wait(7.0); print("new round phase ", r.phase, " up ", game.units.filter(func(u): return u.up).size())
+	game.picks = [[0, 0], [1, 1]]; game.choose(0, 0, 0)
+func hostage() -> void:
+	game.opts["touch"] = "1"; game.mode = "hostage"; game.start(0); var r: Rounds = game.rounds
+	await wait(1.0); await snap("hostage_0")
+	for u in game.units: if u.team == 1: u.set_physics_process(false); u.global_position = Vector3(140, 0, 200)
+	game.player.global_position = Rounds.HELD + Vector3(3, 0.2, 3); await wait(0.4); await snap("hostage_1"); print("use ", game.use.say.call() if game.use != null else "none"); game.do_use(); await wait(0.3); print("following ", r.people.filter(func(p): return p.lead != null).size())
+	game.player.global_position = Vector3(-124, 0.2, 0); await wait(9.0); await snap("hostage_2"); print("people at ", r.people.map(func(p): return p.global_position.snapped(Vector3.ONE)))
+	game.player.global_position = Rounds.SAFE + Vector3(4, 0.2, 4)
+	for i in 60: await wait(1.0); if r.phase == "end": break
+	print("round over: ", r.line, " wins ", r.wins)
+func botround() -> void:
+	for m in [game.opts.get("m", "bomb")]:
+		game.mode = m; game.start(int(game.opts.get("side", "0"))); var r: Rounds = game.rounds
+		game.player.global_position = Vector3(140, 0.2, 200)
+		for i in 700:
+			await wait(1.0); game.player.hp = 100.0
+			game.player.global_position = Vector3(140, 0.2, 200)
+			if r.phase == "end" and r.left > 5.0: print("round: ", r.line, " ", r.wins, " time left ")
+			if not game.live: break
+		print("over ", game.over, " wins ", r.wins)
+func trace() -> void:
+	game.mode = "bomb"; game.start(0); var r: Rounds = game.rounds
+	for i in 26:
+		for k in 4: await wait(1.0); game.player.hp = 100.0; game.player.global_position = Vector3(140, 0.2, 200)
+		var a: Array = game.units.filter(func(u): return u.up and u.team == 0); var b: Array = game.units.filter(func(u): return u.up and u.team == 1)
+		var at: Vector3 = r.bomb_at if r.planted else Rounds.SITES[r.plan]
+		print(i * 4, "s blue ", a.size(), " dist ", a.map(func(u): return int(u.global_position.distance_to(at))), " red ", b.size(), " dist ", b.map(func(u): return int(u.global_position.distance_to(at))), " ", r.head(), " worker ", r.worker)

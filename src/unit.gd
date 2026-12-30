@@ -13,6 +13,7 @@ var hp := 100.0
 var up := true
 var K: Dictionary
 var rocket := false
+var hold := 0.0                 # busy with something: stay put
 var vel := Vector3.ZERO
 var _body: BodyDriver
 var _mesh: MeshInstance3D
@@ -167,7 +168,7 @@ func _physics_process(dt: float) -> void:
 		_down += dt
 		if _mesh != null and kind == "drone": _mesh.position.y = _alt
 		if _down > 14.0 and visible: visible = false
-		if _down > 15.0 and game.tickets[team] > 0: stand(game.spawn_point(team))
+		if _down > 15.0 and game.tickets[team] > 0 and game.rounds == null: stand(game.spawn_point(team))
 		return
 	if not game.live: return
 	_think -= dt
@@ -194,6 +195,8 @@ func _physics_process(dt: float) -> void:
 		var away: Vector3 = (global_position - q.global_position) * Vector3(1, 0, 1)
 		var l := away.length()
 		if l < 1.3 and l > 0.01: want += away / l * (1.3 - l) * 3.0
+	hold -= dt
+	if hold > 0.0: want = Vector3.ZERO
 	vel = vel.lerp(want, 1.0 - exp(-7.0 * dt))
 	var next := global_position + vel * dt
 	next.x = clampf(next.x, -Plan.HALF.x + 2, Plan.HALF.x - 2)
@@ -244,16 +247,19 @@ func _pose(dt: float, fight: bool) -> void:
 func _decide() -> void:
 	_strafe = randf_range(-1.0, 0.6)
 	_foe = game.find_foe(self)
-	if _flag < 0 or (randf() < 0.02) or game.flag_done(_flag, team, self):
+	if game.rounds != null:
+		_flag = 0
+	elif _flag < 0 or (randf() < 0.02) or game.flag_done(_flag, team, self):
 		_flag = game.pick_flag(self)
 		_path = PackedVector2Array()
 	if _path.is_empty() or _pi >= _path.size():
-		var f: Vector3 = Plan.FLAGS[_flag][2]
-		if global_position.distance_to(f) > 16.0 or randf() < 0.12:
+		var f: Vector3 = Plan.FLAGS[_flag][2] if game.rounds == null else game.rounds.goal(self)
+		var tight: bool = game.rounds != null and (self == game.rounds.carrier or (game.rounds.planted and team == 0) or game.rounds.kind == "hostage")
+		if global_position.distance_to(f) > ((16.0 if game.rounds == null else 9.0) if not tight else 2.0) or randf() < 0.12:
 			if game.path_budget > 0:
 				game.path_budget -= 1
 				var a := randf() * TAU
-				_path = game.nav.path(global_position, f + Vector3(cos(a), 0, sin(a)) * randf_range(3.0, 14.0))
+				_path = game.nav.path(global_position, f + Vector3(cos(a), 0, sin(a)) * (randf_range(3.0, 14.0) if not tight else randf_range(0.0, 2.2)))
 				_pi = 1
 	if rocket and _rocket_t <= 0.0 and _foe != null:
 		var d := global_position.distance_to(_foe.global_position)
@@ -280,6 +286,7 @@ func _fire(dt: float) -> void:
 		_body.recoil()
 	var d := global_position.distance_to(_foe.global_position)
 	var p: float = K.acc * clampf(1.4 - d / K.range, 0.25, 1.2)
+	if game.rounds != null and team == 0 and vel.length() < 1.0: p *= 1.7      # dug in and waiting: defenders shoot straighter
 	if _foe == game.player: p *= 0.75 - 0.3 * clampf(game.player.velocity.length() / 9.0, 0, 1)
 	var to: Vector3 = _foe.chest()
 	var hit := randf() < p

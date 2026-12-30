@@ -15,10 +15,11 @@ A near-future conquest shooter for phones and computers, made in Godot 4.3. Play
 
 - `src/vehicle.gd`, `src/shapes.gd`: everything you can drive, ride or fly, and the placeholder bike, glider and walker shapes. Put a finished model in at `Vehicle._look`.
 - `src/interior.gd`, `src/rooms.gd`: buildings with an inside, their doors, glass and lift, and the floors behind broken shells.
+- `src/rounds.gd`: the bomb and hostage games. `src/tools.gd`: flashlight, laser, night vision.
 - `src/grapple.gd`: the hook. `tools/sfx.py` makes the glass, door, engine, hook and sniper sounds.
 
 ## Check it
-`godot --path . -- --test=war --out=/tmp/shots` plays a battle and takes pictures. Other tests: `look`, `boom`, `bots`, `cover`, `rooms`, `shell`, `garage`, `drive`.
+`godot --path . -- --test=war --out=/tmp/shots` plays a battle and takes pictures. Other tests: `look`, `boom`, `bots`, `cover`, `rooms`, `shell`, `garage`, `drive`, `arms`, `eyes`, `menu`, `hostage`, `soak`. Add `?demo=1` to the web address and it plays itself.
 
 ## Next
-Bomb and hostage modes; team colors.
+Computer players in vehicles, finished models in place of the bike, glider and walker shapes, menu art.

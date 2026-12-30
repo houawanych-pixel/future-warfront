@@ -126,3 +126,10 @@ static func sight() -> ArrayMesh:      # an open eight-sided window on a rail bl
 		g.pull(PackedVector2Array([p, p * 1.13, q * 1.13, q]), [0, 0, 0, 12], 0.05, Transform3D(), 0)
 	g.pull(Geo.P([-0.026, -0.075, 0.026, -0.075, 0.034, -0.036, -0.034, -0.036]), [0, 11, 0, 11], 0.09, Transform3D(), 0)
 	return g.done()
+
+static func bomb() -> ArrayMesh:       # a hard case with a lit panel and three cells
+	var g := Geo.new()
+	g.pull(Geo.P([-0.34, 0.0, 0.34, 0.0, 0.4, 0.06, 0.4, 0.24, 0.33, 0.32, -0.33, 0.32, -0.4, 0.24, -0.4, 0.06]), [0, 11, 0, 11, 0, 11, 0, 11], 0.52, Transform3D(), 0)
+	for x in [-0.2, 0.0, 0.2]: g.pull(ring(0.07, 10), [0, 1], 0.36, Transform3D(Basis(), Vector3(x, 0.37, -0.04)), 14)
+	g.pull(Geo.P([-0.13, 0.33, 0.13, 0.33, 0.13, 0.36, -0.13, 0.36]), [2], 0.12, Transform3D(Basis(), Vector3(0, 0.0, 0.18)), 2)
+	return g.done()

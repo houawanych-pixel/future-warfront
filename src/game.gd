@@ -1,6 +1,6 @@
 extends Node3D
 # Future Warfront: the match. Conquest rules: hold flags, bleed the other side's tickets.
-const VERSION := "v0.6.1"
+const VERSION := "v0.7"
 const TICKETS := 250
 var world := Node3D.new()
 var day := DayNight.new()
@@ -14,6 +14,10 @@ var now := 0.0
 var live := false
 var over := -1
 var tickets := [TICKETS, TICKETS]
+var rounds: Rounds = null      # set in the bomb and hostage games
+var mode := "conquest"
+var names := ["BLUE", "RED"]
+var picks := [[0, 0], [1, 1]]   # each side's main and second color, as numbers in PAINT
 var _bleed := 0.0
 # primary, secondary, tracer
 var colors := [[Color(0.12, 0.34, 0.72), Color(0.45, 0.85, 1.0), Color(0.4, 0.78, 1.0)], [Color(0.62, 0.08, 0.06), Color(1.0, 0.62, 0.2), Color(1.0, 0.5, 0.25)]]
@@ -39,7 +43,7 @@ func _ready() -> void:
 		var q := a.trim_prefix("--").split("=")
 		opts[q[0]] = q[1] if q.size() > 1 else "1"
 	randomize()
-	if opts.has("test"): seed(5)
+	if opts.has("test"): seed(int(opts.get("seed", "5")))
 	add_child(world)
 	add_child(day)
 	add_child(fx)
@@ -58,7 +62,11 @@ func _ready() -> void:
 	layer.add_child(hud)
 	add_child(_music)
 	_music.volume_db = -14.0
-	_flags_paint()
+	var cfg := ConfigFile.new()
+	if cfg.load("user://warfront.cfg") == OK:
+		var was: Array = cfg.get_value("look", "picks", picks)
+		if was.size() == 2 and was[0] is Array and was[0][0] != was[1][0] and was.all(func(q): return q.size() == 2 and q[0] in range(8) and q[1] in range(8)): picks = was
+	dress()
 	_garage()
 	Interior.warm(self)
 	var br: Node = load("res://src/bridge.gd").new()
@@ -71,8 +79,44 @@ func _ready() -> void:
 		t.game = self
 		add_child(t)
 
+# the colors a side can wear: [name, main, the bright version for lights, bands and tracers]
+const PAINT := [["BLUE", Color(0.12, 0.34, 0.72), Color(0.45, 0.85, 1.0)], ["RED", Color(0.62, 0.08, 0.06), Color(1.0, 0.5, 0.25)], ["GREEN", Color(0.08, 0.42, 0.17), Color(0.45, 1.0, 0.5)],
+	["GOLD", Color(0.66, 0.44, 0.05), Color(1.0, 0.84, 0.3)], ["PURPLE", Color(0.36, 0.14, 0.62), Color(0.8, 0.55, 1.0)], ["TEAL", Color(0.03, 0.42, 0.44), Color(0.3, 1.0, 0.92)],
+	["WHITE", Color(0.62, 0.65, 0.68), Color(0.95, 0.98, 1.0)], ["BLACK", Color(0.1, 0.11, 0.13), Color(0.62, 0.66, 0.72)]]
+
+func choose(t: int, slot: int, i: int) -> void:
+	if slot == 0 and picks[1 - t][0] == i: return          # the two sides can't look the same
+	picks[t][slot] = i
+	var c := ConfigFile.new()
+	c.set_value("look", "picks", picks)
+	c.save("user://warfront.cfg")
+	dress()
+
+func dress() -> void:
+	for t in 2:
+		names[t] = PAINT[picks[t][0]][0]
+		colors[t] = [PAINT[picks[t][0]][1], PAINT[picks[t][1]][2], PAINT[picks[t][1]][2]]
+	for i in _team_skins.size(): _wear(_team_skins[i], i)
+	for i in Vehicle._coats.size(): Vehicle._coats[i].set_shader_parameter("accent", colors[i][1])
+	_flags_paint()
+
+func _wear(m: ShaderMaterial, i: int) -> void:
+	m.set_shader_parameter("paint", (colors[i][0] as Color).lerp(Color(0.13, 0.14, 0.15), 0.78))
+	m.set_shader_parameter("accent", colors[i][1])
+	m.set_shader_parameter("wall", (colors[i][0] as Color).lerp(Color(0.42, 0.43, 0.44), 0.85))
+
 func start(team: int) -> void:
 	player.team = team
+	if mode != "conquest":
+		live = true
+		for t in 2:
+			var side := ["soldier", "soldier", "soldier", "soldier", "soldier", "robot", "robot", "robot"] if t == 0 else ["soldier", "soldier", "soldier", "soldier", "soldier", "soldier", "robot", "robot"]
+			for k in side.slice(1 if t == team else 0):
+				units.append(Unit.spawn(self, k, t, spawn_point(t)))
+		rounds = Rounds.new()
+		rounds.begin(self, mode)
+		_song()
+		return
 	player.spawn(spawn_point(team, true))
 	live = true
 	for t in 2:
@@ -81,6 +125,9 @@ func start(team: int) -> void:
 			u.rocket = i % 6 == 0
 			units.append(u)
 		for k in ["robot", "robot", "robot", "dog", "dog", "drone", "drone"]: units.append(Unit.spawn(self, k, t, spawn_point(t)))
+	_song()
+
+func _song() -> void:
 	_music.stream = fx.snd("GMS_MUSIC_city")
 	_music.finished.connect(_music.play)
 	if _music.stream != null: _music.play()
@@ -101,9 +148,7 @@ func team_skin(t: int) -> ShaderMaterial:
 	if _team_skins.is_empty():
 		for i in 2:
 			var m := city.skin(1)
-			m.set_shader_parameter("paint", (colors[i][0] as Color).lerp(Color(0.13, 0.14, 0.15), 0.78))
-			m.set_shader_parameter("accent", colors[i][1])
-			m.set_shader_parameter("wall", (colors[i][0] as Color).lerp(Color(0.42, 0.43, 0.44), 0.85))
+			_wear(m, i)
 			_team_skins.append(m)
 	return _team_skins[t]
 
@@ -132,7 +177,7 @@ func _physics_process(dt: float) -> void:
 	_tick -= dt
 	if _tick <= 0.0:
 		_tick = 0.25
-		_conquest(0.25)
+		if rounds == null: _conquest(0.25)
 	if Engine.get_physics_frames() % 6 == 0: _find_use()
 
 func _find_use() -> void:
@@ -152,6 +197,7 @@ func _find_use() -> void:
 		if s < best: best = s; use = u
 
 func can_restock(p) -> bool:
+	if rounds != null: return false
 	if p.global_position.distance_to(Plan.HQ[p.team]) < 45.0: return true
 	for i in 5: if owner_of[i] == p.team and p.global_position.distance_to(Plan.FLAGS[i][2]) < 17.0: return true
 	return false
@@ -191,7 +237,7 @@ func _conquest(dt: float) -> void:
 		elif hold[i] <= -1.0: owner_of[i] = 0
 		elif (was == 1 and hold[i] <= 0.0) or (was == 0 and hold[i] >= 0.0): owner_of[i] = -1
 		if was != owner_of[i] and owner_of[i] >= 0:
-			say("%s takes %s %s" % [["BLUE", "RED"][owner_of[i]], Plan.FLAGS[i][0], Plan.FLAGS[i][1]], colors[owner_of[i]][1])
+			say("%s takes %s %s" % [names[owner_of[i]], Plan.FLAGS[i][0], Plan.FLAGS[i][1]], colors[owner_of[i]][1])
 			fx.sound("GMS_SFX_ui_confirm", player.global_position, -4.0)
 	_flags_paint()
 	_bleed += dt
@@ -230,10 +276,10 @@ func flag_done(i: int, t: int, u: Unit) -> bool:
 	return owner_of[i] == t and absf(hold[i]) >= 1.0 and u.global_position.distance_to(Plan.FLAGS[i][2]) < 16.0 and randf() < 0.12
 
 func killed(who, by) -> void:
-	tickets[who.team] = maxi(0, tickets[who.team] - (1 if who.kind != "drone" and who.kind != "dog" else 0))
+	if rounds == null: tickets[who.team] = maxi(0, tickets[who.team] - (1 if who.kind != "drone" and who.kind != "dog" else 0))
 	if by == player and who != player:
 		score.kills += 1
-		say("You took out a %s %s" % [["blue", "red"][who.team], who.kind], colors[player.team][1])
+		say("You took out a %s %s" % [(names[who.team] as String).to_lower(), who.kind], colors[player.team][1])
 	if who == player:
 		score.deaths += 1
 		say("You were taken out" + (" by a %s" % by.kind if by != null and by != player else ""), Color(1, 0.5, 0.4))
