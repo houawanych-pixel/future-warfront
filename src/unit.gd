@@ -283,7 +283,7 @@ func _fire(dt: float) -> void:
 		_body.recoil()
 	var d := global_position.distance_to(_foe.global_position)
 	var p: float = K.acc * clampf(1.4 - d / K.range, 0.25, 1.2)
-	if game.rounds != null and team == 0 and vel.length() < 1.0: p *= 1.7      # dug in and waiting: defenders shoot straighter
+	if game.rounds != null and team == 0 and vel.length() < 1.0: p *= 1.7 if not game.tight else 1.45      # dug in and waiting: defenders shoot straighter
 	if _foe == game.player: p *= 0.75 - 0.3 * clampf(game.player.velocity.length() / 9.0, 0, 1)
 	var to: Vector3 = _foe.chest()
 	var hit := randf() < p

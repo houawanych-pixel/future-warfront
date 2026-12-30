@@ -3,13 +3,42 @@ extends RefCounted
 # The whole battlefield in numbers. Metres. North (-z) is blue, south (+z) is red. The layout is the same
 # for both sides when you turn it half way round, so neither team has the better start.
 const S := 3.0                       # the building kit is drawn at a third of real size
-const HALF := Vector2(150, 236)      # the fighting area
+static var HALF := Vector2(150, 236)      # the fighting area
 const ROAD_X := [[-124.0, 6.0], [-62.0, 6.0], [0.0, 9.0], [62.0, 6.0], [124.0, 6.0]]
 const ROAD_Z := [[-190.0, 6.0], [-125.0, 6.0], [-62.0, 6.0], [0.0, 8.0], [62.0, 6.0], [125.0, 6.0], [190.0, 6.0]]
-const FLAGS := [
+const CITY_FLAGS := [
 	["A", "TRANSIT", Vector3(-93, 0, -93)], ["B", "GARDENS", Vector3(93, 0, -31)], ["C", "PLAZA", Vector3(0, 0, 0)],
 	["D", "MARKET", Vector3(-93, 0, 31)], ["E", "POWER YARD", Vector3(93, 0, 93)]]
-const HQ := [Vector3(0, 0, -216), Vector3(0, 0, 216)]   # 0 blue, 1 red
+static var HQ := [Vector3(0, 0, -216), Vector3(0, 0, 216)]   # 0 blue, 1 red
+static var FLAGS := CITY_FLAGS.duplicate()
+# --- which map is up. Picking another one in the menu starts the game over with it.
+static var level := "city"
+static var last := []                # the game and maps picked last time
+static var go := []                  # [mode, side]: start straight away once the new map is ready
+const LEVELS := {"conquest": [["city", "NEW CITY"], ["mesa", "RED MESA"]], "bomb": [["foundry", "FOUNDRY"], ["city", "CITY STREETS"]], "hostage": [["lab", "RESEARCH LAB"], ["city", "CITY STREETS"]]}
+const MESA_FLAGS := [
+	["A", "RELAY", Vector3(-88, 0, -104)], ["B", "WELLS", Vector3(92, 0, -52)], ["C", "CROSSROADS", Vector3(0, 0, 0)],
+	["D", "OUTPOST", Vector3(-92, 0, 52)], ["E", "DEPOT", Vector3(88, 0, 104)]]
+static func staged() -> bool: return Stage.PLANS.has(level)
+static func set_level(l: String) -> void:
+	level = l
+	if staged():
+		Stage.read(l)
+		HALF = Vector2(Stage.H, Stage.W) * Stage.C * 0.5
+		Rounds.SITES = [Stage.mid(Stage.find("A")), Stage.mid(Stage.find("B"))] if l == "foundry" else [Vector3.ZERO, Vector3.ZERO]
+		Rounds.HELD = Stage.find("H")
+		Rounds.SAFE = Stage.mid(Stage.find("S"))
+		Rounds.STARTS = [Stage.find("1"), Stage.find("2")]
+		HQ = [Stage.mid(Rounds.STARTS[0]), Stage.mid(Rounds.STARTS[1])]
+	else:
+		HALF = Vector2(150, 236)
+		HQ = [Vector3(0, 0, -216), Vector3(0, 0, 216)]
+		FLAGS = (CITY_FLAGS if l == "city" else MESA_FLAGS).duplicate()
+		Rounds.SITES = [Vector3(-93, 0, -93), Vector3(93, 0, -31)]
+		Rounds.HELD = [Vector3(-93, 0, 31)]
+		Rounds.SAFE = Vector3(-93, 0, -93)
+		Rounds.STARTS = []
+
 const DECK_Y := 10.0                 # top of the skyway over the plaza
 const LAMP_GAP := 26.0
 # [kind, structure health, does it topple like a tower]
@@ -43,6 +72,7 @@ static func buildings() -> Array:
 	return out
 
 static func on_road(p: Vector2, extra := 0.0) -> bool:
+	if level != "city": return false
 	for r in ROAD_X:
 		if absf(p.x - r[0]) < r[1] + extra: return true
 	for r in ROAD_Z:

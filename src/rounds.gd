@@ -4,9 +4,10 @@ extends Node3D
 # Bomb: red carries it to site A or B and guards it for 40 seconds; blue stops them or takes it apart.
 # Hostage: red holds three people at the market; blue walks them out to the transit yard.
 const NEED := 4
-const SITES := [Vector3(-93, 0, -93), Vector3(93, 0, -31)]
-const HELD := Vector3(-93, 0, 31)
-const SAFE := Vector3(-93, 0, -93)
+static var SITES := [Vector3(-93, 0, -93), Vector3(93, 0, -31)]
+static var HELD := [Vector3(-93, 0, 31)]        # where people are being kept
+static var SAFE := Vector3(-93, 0, -93)
+static var STARTS := []                          # the tight stages mark every start by hand
 var game: Node
 var kind := "bomb"
 var wins := [0, 0]
@@ -54,15 +55,18 @@ func round_on() -> void:
 			var p := Person.new()
 			p.game = game; p.home = self; p.who = i + randi() % 2 * 3
 			game.world.add_child(p)
-			p.put(HELD + Vector3(cos(i * 2.1), 0, sin(i * 2.1)) * 2.6)
+			p.put(HELD[i % HELD.size()] + Vector3(cos(i * 2.1), 0, sin(i * 2.1)) * (2.6 if HELD.size() == 1 else 1.0))
 			people.append(p)
 
-func aim() -> Vector3: return SITES[plan] if kind == "bomb" else HELD
+func aim() -> Vector3: return SITES[plan] if kind == "bomb" else HELD[0]
 
 func start_at(t: int) -> Vector3:
+	if not STARTS.is_empty():
+		var q: Vector3 = STARTS[t][randi() % STARTS[t].size()]
+		return q + Vector3(randf_range(-1.4, 1.4), 0, randf_range(-1.4, 1.4))
 	var at: Vector3
 	if kind == "bomb": at = Vector3(0, 0, -86) if t == 0 else Vector3(0, 0, 100)
-	else: at = Vector3(-62, 0, -125) if t == 0 else HELD + Vector3(20, 0, 32)
+	else: at = Vector3(-62, 0, -125) if t == 0 else HELD[0] + Vector3(20, 0, 32)
 	for n in 20:
 		var p := at + Vector3(randf_range(-20, 20), 0, randf_range(-5, 5))
 		if not game.nav.a.is_point_solid(game.nav.cell(p)): return p
@@ -74,11 +78,15 @@ func goal(u) -> Vector3:
 		if planted: return bomb_at
 		if u.team == 1: return SITES[plan] if u == carrier or carrier == null or game.units.find(u) % 3 > 0 else carrier.global_position
 		# they watch both sites, and all come running once the attack shows itself
-		var seen: bool = game.units.filter(func(q): return q.up and q.team == 1 and q.global_position.distance_to(SITES[plan]) < 62.0).size() >= 2
+		var seen: bool = game.units.filter(func(q): return q.up and q.team == 1 and q.global_position.distance_to(SITES[plan]) < (62.0 if STARTS.is_empty() else 34.0)).size() >= 2
 		return SITES[plan] if seen else SITES[game.units.find(u) % 2]
-	if u.team == 1: return HELD if game.units.find(u) % 4 > 0 else SAFE.lerp(HELD, 0.55)
+	var room: Vector3 = HELD[game.units.find(u) % HELD.size()]
+	if u.team == 1: return room if game.units.find(u) % 4 > 0 else (SAFE.lerp(room, 0.55) if STARTS.is_empty() else HQ_MID())
 	for p in people: if p.up and p.lead == u: return SAFE
-	return HELD if people.any(func(p): return p.up and p.lead == null) else SAFE
+	var held := people.filter(func(p): return p.up and p.lead == null)
+	return held[game.units.find(u) % held.size()].global_position if not held.is_empty() else SAFE
+
+func HQ_MID() -> Vector3: return Vector3(HELD[0].x - 18.0, 0, 0)      # the hall every way out leads through
 
 # --- your hand on it ------------------------------------------------------------------------------------------
 func _spot() -> Vector3:
@@ -94,7 +102,7 @@ func _can(p) -> bool:
 	return carrier == p and near_site(p.global_position) >= 0
 
 func near_site(p: Vector3) -> int:
-	for i in 2: if p.distance_to(SITES[i]) < 9.0: return i
+	for i in 2: if p.distance_to(SITES[i]) < (9.0 if STARTS.is_empty() else 7.5): return i
 	return -1
 
 func _say_use() -> String:
@@ -190,7 +198,7 @@ func _hostage(_dt: float) -> void:
 					p.lead = u
 					break
 		elif not p.lead.up: p.lead = null
-		if p.global_position.distance_to(SAFE) < 13.0:
+		if p.global_position.distance_to(SAFE) < (13.0 if STARTS.is_empty() else 6.5):
 			people.erase(p)
 			p.gone(); saved += 1
 			game.say("Hostage safe, %d of 3" % saved, game.colors[0][1])

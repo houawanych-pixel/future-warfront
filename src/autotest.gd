@@ -471,7 +471,7 @@ func hostage() -> void:
 	game.opts["touch"] = "1"; game.mode = "hostage"; game.start(0); var r: Rounds = game.rounds
 	await wait(1.0); await snap("hostage_0")
 	for u in game.units: if u.team == 1: u.set_physics_process(false); u.global_position = Vector3(140, 0, 200)
-	game.player.global_position = Rounds.HELD + Vector3(3, 0.2, 3); await wait(0.4); await snap("hostage_1"); print("use ", game.use.say.call() if game.use != null else "none"); game.do_use(); await wait(0.3); print("following ", r.people.filter(func(p): return p.lead != null).size())
+	game.player.global_position = Rounds.HELD[0] + Vector3(3, 0.2, 3); await wait(0.4); await snap("hostage_1"); print("use ", game.use.say.call() if game.use != null else "none"); game.do_use(); await wait(0.3); print("following ", r.people.filter(func(p): return p.lead != null).size())
 	game.player.global_position = Vector3(-124, 0.2, 0); await wait(9.0); await snap("hostage_2"); print("people at ", r.people.map(func(p): return p.global_position.snapped(Vector3.ONE)))
 	game.player.global_position = Rounds.SAFE + Vector3(4, 0.2, 4)
 	for i in 60: await wait(1.0); if r.phase == "end": break
@@ -646,3 +646,33 @@ func close() -> void:          # the new machines up close, both colours
 					for i in 2: v.third(); await wait(0.3); cam(v.global_position + Vector3(-9 + i * 18, 4, -8), v.global_position + Vector3(0, 3.4, 0), 60); await wait(0.02); await snap("close_%d%s%d" % [t, k, i]); await wait(0.5)
 			p.want_jump = false; p.want_move = Vector2.ZERO
 			v.leave(); v.global_position = Vector3(500 + t * 40, 0, 0)
+
+func stage() -> void:          # --map=foundry or lab or mesa: walk round it, then let the bots play
+	var m: String = {"foundry": "bomb", "lab": "hostage"}.get(Plan.level, "conquest")
+	game.day.speed = 0.0; game.day.hour = 10.0; game.day.apply()
+	game.hud.visible = false; game.player.gun.visible = false
+	await wait(0.2)
+	var spots := []
+	if m == "bomb":
+		var a: Vector3 = Rounds.SITES[0]; var b: Vector3 = Rounds.SITES[1]
+		spots = [[Vector3(-70, 80, 0), Vector3(0, 0, 0)], [Stage.pos(21, 17), Stage.pos(12, 17)], [Stage.pos(9, 11), Stage.pos(17, 12)], [Stage.pos(6, 25), a], [Stage.pos(6, 5), b], [Stage.pos(14, 10), Stage.pos(13, 18)], [Stage.pos(11, 4), Stage.pos(19, 5)], [Stage.pos(5, 14), Stage.pos(12, 15)]]
+	elif m == "hostage": spots = [[Vector3(-60, 80, 0), Vector3(0, 0, 0)], [Stage.pos(20, 6), Stage.pos(16, 14)], [Stage.pos(8, 3), Stage.pos(8, 22)], [Stage.pos(5, 1), Stage.pos(2, 6)], [Stage.pos(13, 9), Stage.pos(13, 14)], [Stage.pos(12, 19), Stage.pos(14, 26)], [Stage.pos(9, 14), Stage.pos(3, 14)], [Stage.pos(15, 8), Stage.pos(9, 9)]]
+	else: spots = [[Vector3(130, 130, 220), Vector3(0, 0, 0)], [Vector3(4, 0, 120), Vector3(-4, 0, 0)], [Vector3(-60, 0, -80), Vector3(-90, 0, -106)], [Vector3(30, 0, 14), Vector3(0, 0, -30)], [Vector3(70, 0, -40), Vector3(94, 0, -52)], [Vector3(0, 0, 200), Vector3(0, 0, 100)]]
+	for i in spots.size():
+		cam((spots[i][0] as Vector3) + Vector3.UP * 1.7, (spots[i][1] as Vector3) + Vector3.UP * 1.6, 75); await wait(0.15); await snap("stage_%s%d" % [Plan.level, i])
+	print("objects ", game.world.find_children("*", "GeometryInstance3D", true, false).size())
+	game.mode = m
+	game.hud.visible = true; game.player.gun.visible = true; game.opts["touch"] = "1"
+	game.start(0)
+	game.player.cam.current = true
+	await wait(0.5); await snap("stage_%s8" % Plan.level)
+	game.hud._open(true); await wait(0.1); await snap("stage_%s9" % Plan.level); game.hud._open(false)
+	if game.opts.has("quick"): return
+	if m == "conquest": await wait(60.0); print("flags ", game.owner_of, " tickets ", game.tickets); return
+	for k in 240:
+		await wait(2.0)
+		if game.rounds.phase == "end":
+			print("round: ", game.rounds.line, " ", game.rounds.wins, " left ", snappedf(game.rounds.left, 1)); await wait(6.5)
+			game.player.hurt(500, Vector3.ZERO)
+		if game.over >= 0 or game.rounds.wins[0] + game.rounds.wins[1] >= 5: break
+	print("score ", game.rounds.wins)

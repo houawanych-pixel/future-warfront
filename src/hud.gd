@@ -36,6 +36,7 @@ func _layout() -> void:
 		_btn[ring[i]] = [f + Vector2(cos(a), sin(a)) * 172.0, 45.0]
 	_home = Vector2(168, size.y - 168)
 	_btn["hook"] = [f + Vector2(cos(deg_to_rad(219)), sin(deg_to_rad(219))) * 288.0, 45.0]
+	if game.tight: _btn.erase("hook")
 	if game.player.ride != null:
 		for b in ["hook", "reload"]: _btn.erase(b)
 		if game.player.ride.K.has("c"): _btn["third"] = [f + Vector2(cos(deg_to_rad(219)), sin(deg_to_rad(219))) * 288.0, 45.0]
@@ -92,7 +93,7 @@ func _input(e: InputEvent) -> void:
 			KEY_B: if game.player.ride == null: game.player.swap(5 if game.player.weapon != 5 else game.player.last_weapon)
 			KEY_X: if game.player.ride == null: game.player.swap(game.player.last_weapon)
 			KEY_E: game.do_use()
-			KEY_Q: game.player.hook.fire()
+			KEY_Q: if not game.tight: game.player.hook.fire()
 			KEY_R: _reload()
 			KEY_L: game.player.tools.toggle("light")
 			KEY_N: game.player.tools.toggle("night")
@@ -255,6 +256,11 @@ func _menu(at: Vector2) -> void:
 			game.mode = MODES[i][0]
 			game.fx.sound("GMS_SFX_ui_select", game.player.global_position, -4.0)
 			return
+	for i in 2:
+		if _map_chip(i).grow(4).has_point(at):
+			game.maps[game.mode] = i
+			game.fx.sound("GMS_SFX_ui_select", game.player.global_position, -4.0)
+			return
 	for t in 2:
 		for s in 2:
 			for i in 8:
@@ -276,6 +282,9 @@ const MODES := [["conquest", "CONQUEST", "Hold the flags, 20 against 20"], ["bom
 func _mode_card(i: int) -> Rect2:
 	var w := minf(270.0, size.x * 0.27)
 	return Rect2(_mx() + (i - 1.5) * (w + 10) + 5, size.y * 0.33, w, 74)
+func _map_chip(i: int) -> Rect2:
+	return Rect2(_mx() + (i - 1) * 226 + 5, size.y * 0.33 + 82, 216, 32)
+var busy := false              # the other map is being built
 func _swatch(t: int, s: int, i: int) -> Rect2:
 	var c := _card(t)
 	var w := c.size.x / 8.0
@@ -443,12 +452,18 @@ func _marks() -> void:
 
 func _map(at: Vector2) -> void:
 	var r := 82.0
-	var k := r / 85.0
+	var k := r / (85.0 if not game.tight else 44.0)
+	var r_in := r - 4.0
 	var c := at + Vector2(r, r)
 	var p: Player = game.player
 	draw_circle(c, r, PLATE)
 	var turn := Transform2D(p.rotation.y, Vector2.ZERO)
 	var put := func(w: Vector3) -> Vector2: return turn * (Vector2(w.x - p.global_position.x, w.z - p.global_position.z) * k)
+	if game.tight:
+		for y in Stage.H: for x in Stage.W:
+			if Stage.open(Stage.at(y, x)): continue
+			var q: Vector2 = put.call(Stage.pos(y, x))
+			if q.length() < r_in: draw_colored_polygon(PackedVector2Array([c + q + turn * Vector2(-2, -2) * k, c + q + turn * Vector2(2, -2) * k, c + q + turn * Vector2(2, 2) * k, c + q + turn * Vector2(-2, 2) * k]), Color(0.62, 0.68, 0.74, 0.42))
 	for s in game.city.structures:
 		if s.dead or s.kind == "span": continue
 		var q: Vector2 = put.call(s.global_position)
@@ -571,12 +586,15 @@ func _big_tap(at: Vector2) -> void:
 		_open(false)
 		return
 	var w := Vector3(-q.y, 0, q.x)
-	for f in Plan.FLAGS:
+	for f in (Plan.FLAGS if game.rounds == null else []):
 		if w.distance_to(f[2]) < 18.0: w = f[2]
 	mark = null if mark != null and w.distance_to(mark) < 14.0 else w
 
 func where() -> String:
 	var p: Vector3 = game.player.global_position
+	if game.tight:
+		if game.mode == "bomb": return "Foundry. %d m to site A, %d m to site B" % [p.distance_to(Rounds.SITES[0]), p.distance_to(Rounds.SITES[1])]
+		return "Research lab. %d m to the way out" % p.distance_to(Rounds.SAFE)
 	for t in 2:
 		if absf(p.z - Plan.HQ[t].z) < 22.0 and absf(p.x) < 74.0: return "You are in the %s base" % (game.names[t] as String).to_lower()
 	var best: Array = Plan.FLAGS[0]
@@ -595,13 +613,23 @@ func _big_map() -> void:
 	var half := Vector2(Plan.HALF.y, Plan.HALF.x) * k
 	draw_rect(Rect2(_big_c() - half, half * 2.0), Color(0.13, 0.155, 0.175))
 	var road := Color(0.24, 0.27, 0.295)
-	for r in Plan.ROAD_X: draw_rect(Rect2(_put(Vector3(r[0] + r[1], 0, -Plan.HALF.y)), Vector2(half.x * 2.0, r[1] * 2.0 * k)), road)
-	for r in Plan.ROAD_Z: draw_rect(Rect2(_put(Vector3(Plan.HALF.x, 0, r[0] - r[1])), Vector2(r[1] * 2.0 * k, half.y * 2.0)), road)
-	draw_circle(_put(Vector3.ZERO), 27.0 * k, road)
-	for t in 2:
+	if game.tight:
+		for r in Stage.H: for x in Stage.W:
+			var ch := Stage.at(r, x)
+			if ch == "#": continue
+			var col := Color(0.3, 0.34, 0.37) if Stage.inside(r, x) else Color(0.42, 0.42, 0.4)
+			draw_rect(Rect2(_put(Stage.pos(r, x)) - Vector2(2, 2) * k, Vector2(4, 4) * k).grow(0.5), col)
+			if ch in ["o", "O", "c", "b", "p", "T", "t"]: draw_rect(Rect2(_put(Stage.pos(r, x)) - Vector2(1.1, 1.1) * k, Vector2(2.2, 2.2) * k), Color(0.2, 0.22, 0.24))
+	for r in (Plan.ROAD_X if Plan.level == "city" else []): draw_rect(Rect2(_put(Vector3(r[0] + r[1], 0, -Plan.HALF.y)), Vector2(half.x * 2.0, r[1] * 2.0 * k)), road)
+	for r in (Plan.ROAD_Z if Plan.level == "city" else []): draw_rect(Rect2(_put(Vector3(Plan.HALF.x, 0, r[0] - r[1])), Vector2(r[1] * 2.0 * k, half.y * 2.0)), road)
+	if Plan.level == "city": draw_circle(_put(Vector3.ZERO), 27.0 * k, road)
+	for t in (2 if not game.tight else 0):
 		var a := _put(Vector3(72, 0, -236 if t == 0 else 197))
 		draw_rect(Rect2(a, Vector2(39, 144) * k), Color(game.colors[t][0], 0.45))
 		txt(F6, a + Vector2(19.5 * k, -8), "%s BASE" % game.names[t], 15, game.colors[t][1], HORIZONTAL_ALIGNMENT_CENTER)
+	if Plan.level == "mesa":
+		for q in Mesa.ROCKS:
+			for i in 2: draw_circle(_put(Vector3(q[1], 0, q[2]) * (1 - 2 * i)), {"mesa_1": 4.6, "mesa_2": 2.4, "mesa_3": 3.8}[q[0]] * q[4] * k, Color(0.5, 0.3, 0.2))
 	for s in game.city.structures:
 		if s.kind == "span": continue
 		var h := Vector2(s.size.x, s.size.z) * 0.5 * k
@@ -614,7 +642,7 @@ func _big_map() -> void:
 		else: draw_colored_polygon(pts, Color(0.62, 0.67, 0.71) if s.hp >= s.hp_max else Color(0.72, 0.55, 0.36))
 	for s in game.city.structures:
 		if s.kind == "span" and not s.dead: draw_rect(Rect2(_put(s.global_position + Vector3(10, 0, -5.9)), Vector2(11.8, 20) * k), Color(0.36, 0.72, 0.82, 0.75))
-	for x in [-120, 70]: draw_rect(Rect2(_put(Vector3(x + 50, 0, -5.9)), Vector2(11.8, 50) * k), Color(0.36, 0.72, 0.82, 0.45))
+	for x in ([-120, 70] if Plan.level == "city" else []): draw_rect(Rect2(_put(Vector3(x + 50, 0, -5.9)), Vector2(11.8, 50) * k), Color(0.36, 0.72, 0.82, 0.45))
 	for u in game.units:
 		if u.up and (u.team == p.team or game.now - u.shot_at < 1.5 or u.seen > game.now): draw_circle(_put(u.global_position), 4.0, game.colors[u.team][1])
 	if game.rounds != null: for q in _spots(): _dot(_put(q[0]), q, 16)
@@ -639,7 +667,7 @@ func _big_map() -> void:
 	draw_primitive(PackedVector2Array([me + d * 17, me - d * 10 + side * 11, me - d * 10 - side * 11]), PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE]), PackedVector2Array())
 	txt(F8, Vector2(30, 46), where(), 28, INK)
 	txt(F6, Vector2(30, 72), "Tap the map to mark a place" if mark == null else "%d m to your mark" % p.global_position.distance_to(mark), 16, DIM)
-	txt(F6, Vector2(size.x - 130, 72), "Yellow squares: vehicles", 16, Color(1.0, 0.85, 0.25), HORIZONTAL_ALIGNMENT_RIGHT)
+	if not game.tight: txt(F6, Vector2(size.x - 130, 72), "Yellow squares: vehicles", 16, Color(1.0, 0.85, 0.25), HORIZONTAL_ALIGNMENT_RIGHT)
 	var x := Vector2(size.x - 60, 150)
 	draw_circle(x, 30, Color(1, 1, 1, 0.14))
 	for e in [Vector2(1, 1), Vector2(1, -1)]: draw_line(x - e * 11, x + e * 11, INK, 4, true)
@@ -670,7 +698,16 @@ func _front() -> void:
 		var ink := Color(0.06, 0.07, 0.09) if on else INK
 		draw_string(F8, r.position + Vector2(0, 34), MODES[i][1], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, ink)
 		draw_string(F6, r.position + Vector2(0, 59), MODES[i][2], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color(ink, 0.8))
-	txt(F6, Vector2(c.x, size.y * 0.52), {"conquest": "Pick your side to start", "bomb": "Left side guards, right side plants. Pick yours to start", "hostage": "Left side rescues, right side holds. Pick yours to start"}[game.mode], 20, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	for i in 2:
+		var r := _map_chip(i)
+		var on: bool = game.map_for(game.mode) == Plan.LEVELS[game.mode][i][0]
+		draw_rect(r, Color(0.95, 0.8, 0.25, 0.9) if on else Color(1, 1, 1, 0.1))
+		draw_string(F6, r.position + Vector2(0, 23), Plan.LEVELS[game.mode][i][1], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color(0.06, 0.07, 0.09) if on else INK)
+	if busy:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.05, 0.86))
+		txt(F8, size * 0.5, "BUILDING " + Plan.LEVELS[game.mode][clampi(game.maps.get(game.mode, 0), 0, 1)][1], 44, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		return
+	txt(F6, Vector2(c.x, size.y * 0.53), {"conquest": "Pick your side to start", "bomb": "Left side guards, right side plants. Pick yours to start", "hostage": "Left side rescues, right side holds. Pick yours to start"}[game.mode], 20, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	for t in 2:
 		var r := _card(t)
 		draw_rect(r, game.colors[t][0])

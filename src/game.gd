@@ -1,6 +1,6 @@
 extends Node3D
 # Future Warfront: the match. Conquest rules: hold flags, bleed the other side's tickets.
-const VERSION := "v0.8.0"
+const VERSION := "v0.9.0"
 const TICKETS := 250
 var world := Node3D.new()
 var day := DayNight.new()
@@ -33,6 +33,8 @@ var _grid := {}
 var _tick := 0.0
 var _music := AudioStreamPlayer.new()
 var opts := {}
+var tight := false             # a small indoor stage: no flying, no hook, no machines
+var maps := {}                 # which map is picked for each kind of game
 var bridge: Node = null
 var vehicles: Array = []
 var uses: Array = []           # things you can open, ride or call: {who, at, r, say, go, ok}
@@ -44,6 +46,10 @@ func _ready() -> void:
 		opts[q[0]] = q[1] if q.size() > 1 else "1"
 	randomize()
 	if opts.has("test"): seed(int(opts.get("seed", "5")))
+	if opts.has("map"): Plan.set_level(opts.map)
+	nav = Nav.new()
+	tight = Plan.staged()
+	if not Plan.last.is_empty(): mode = Plan.last[0]; maps = Plan.last[1]
 	add_child(world)
 	add_child(day)
 	add_child(fx)
@@ -67,12 +73,16 @@ func _ready() -> void:
 		var was: Array = cfg.get_value("look", "picks", picks)
 		if was.size() == 2 and was[0] is Array and was[0][0] != was[1][0] and was.all(func(q): return q.size() == 2 and q[0] in range(8) and q[1] in range(8)): picks = was
 	dress()
-	_garage()
-	Interior.warm(self)
+	if not tight: _garage(); Interior.warm(self)
 	var br: Node = load("res://src/bridge.gd").new()
 	br.game = self
 	add_child(br)
 	bridge = br
+	if not Plan.go.is_empty():
+		mode = Plan.go[0]; maps = Plan.go[2]
+		var side: int = Plan.go[1]
+		Plan.go = []
+		start.call_deferred(side)
 	if opts.has("hour"): day.hour = float(opts.hour)
 	if opts.has("test"):
 		var t: Node = load("res://src/autotest.gd").new()
@@ -106,8 +116,24 @@ func _wear(m: ShaderMaterial, i: int) -> void:
 	m.set_shader_parameter("accent", colors[i][1])
 	m.set_shader_parameter("wall", (colors[i][0] as Color).lerp(Color(0.42, 0.43, 0.44), 0.85))
 
+func map_for(m: String) -> String:       # the map picked for this kind of game
+	var l: Array = Plan.LEVELS[m]
+	return l[clampi(maps.get(m, 0), 0, l.size() - 1)][0]
+
 func start(team: int) -> void:
+	if not opts.has("test") and map_for(mode) != Plan.level:      # another map: build it, then come straight back here
+		Plan.go = [mode, team, maps]
+		Plan.set_level(map_for(mode))
+		Vehicle._coats = []
+		hud.busy = true
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await get_tree().process_frame
+		get_tree().reload_current_scene()
+		return
+	Plan.last = [mode, maps]
 	player.team = team
+	if tight: day.speed = 0.12; day.hour = 9.4 if Plan.level == "foundry" else 11.0; day.apply()
 	if mode != "conquest":
 		live = true
 		for t in 2:
@@ -268,6 +294,7 @@ func _conquest(dt: float) -> void:
 			live = false
 
 func _flags_paint() -> void:
+	if tight: return
 	var fc := PackedVector4Array()
 	for i in 5:
 		var o: int = owner_of[i]

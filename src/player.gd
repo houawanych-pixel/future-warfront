@@ -20,6 +20,7 @@ var K := {"h": 1.8, "r": 0.45}
 var cam := Camera3D.new()
 var gun := Node3D.new()
 var guns: Array = []
+var sights: Array = []
 var weapon := 0
 var ammo := []
 var spare := []
@@ -97,6 +98,7 @@ func _ready() -> void:
 			si.material_override = game.team_skin(0)
 			si.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			h.add_child(si)
+			sights.append(si)
 			si.position = Vector3(0, q.sight, 0.02)
 		gun.add_child(h)
 		guns.append(h)
@@ -232,12 +234,12 @@ func _physics_process(dt: float) -> void:
 	if is_on_floor():
 		fuel = minf(1.0, fuel + dt * 0.9)
 		if want_jump and not _jumped:
-			vy = 9.6                       # the suit's legs: about four and a half metres
+			vy = 9.6 if not game.tight else 7.2                       # the suit's legs: about four and a half metres
 			fx.sound("boost_whoosh", global_position, -10.0, 1.2, 10.0)
 			fx.puff(global_position + Vector3.UP * 0.2, 1.2, Color(0.6, 0.57, 0.53, 0.7), 1.4, 0.2)
 		if vy < 0.0: vy = -1.0
 	else:
-		if want_jump and vy < 5.0 and fuel > 0.0:      # hover pack
+		if want_jump and vy < 5.0 and fuel > 0.0 and not game.tight:      # hover pack
 			fuel -= dt * 0.42
 			vy = move_toward(vy, 4.2, dt * 30.0)
 			_hiss -= dt
@@ -246,7 +248,7 @@ func _physics_process(dt: float) -> void:
 				fx.sound("thruster_roar_1", global_position, -16.0, 1.5, 8.0)
 		else:
 			vy -= 19.0 * dt
-			if want_jump: vy = maxf(vy, -3.0)          # glide
+			if want_jump and not game.tight: vy = maxf(vy, -3.0)          # glide
 	_jumped = want_jump
 	var tow = hook.pull(dt)
 	velocity = Vector3(flat.x, vy, flat.z) if tow == null else tow
@@ -327,6 +329,7 @@ func _shoot(dt: float) -> void:
 func _view(dt: float, sp: float) -> void:
 	cam.position.y = lerpf(cam.position.y, 1.66, 1.0 - exp(-12.0 * dt))
 	_kick = maxf(0.0, _kick - dt * 7.0)
+	for q in sights: q.visible = aiming          # only up when you look through it: it hid what was in front of you
 	hit_mark = maxf(0.0, hit_mark - dt * 4.0)
 	if is_on_floor(): _bob += dt * sp * 1.25
 	_step += dt * sp if is_on_floor() else 0.0

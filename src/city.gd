@@ -73,19 +73,36 @@ func build(g: Node) -> void:
 	game = g
 	_r.seed = 7
 	for i in 9: _skins.append(skin(i))
-	_ground()
-	_buildings()
-	_skyway()
-	_bases()
-	_places()
-	_streets()
-	_skyline()
-	shade(T(0, 0), Vector2(140, 11), 7.0, 0.55)
+	match Plan.level:
+		"city":
+			_ground()
+			_buildings()
+			_skyway()
+			_bases()
+			_places()
+			_streets()
+			_skyline()
+			shade(T(0, 0), Vector2(140, 11), 7.0, 0.55)
+		"mesa":
+			_ground()
+			_bases()
+			Mesa.build(self)
+		_:
+			_ground()
+			Stage.build(self)
+			_skyline()
 	ash_tex.update(ash_img)
 
 func _ground() -> void:
 	ground = ShaderMaterial.new()
-	ground.shader = preload("res://shaders/ground.gdshader")
+	ground.shader = preload("res://shaders/ground.gdshader") if Plan.level == "city" else preload("res://shaders/field.gdshader")
+	if Plan.staged():
+		ground.set_shader_parameter("style", 1.0)
+		if Plan.level == "foundry": ground.set_shader_parameter("site", [Vector4(Rounds.SITES[0].x, Rounds.SITES[0].z, 6.0, 1.0), Vector4(Rounds.SITES[1].x, Rounds.SITES[1].z, 6.0, 2.0)])
+		else: ground.set_shader_parameter("site", [Vector4(Rounds.SAFE.x, Rounds.SAFE.z, 6.0, 3.0), Vector4(0, 0, 0, 0)])
+		var im := Image.create(Stage.H, Stage.W, false, Image.FORMAT_L8)
+		for r in Stage.H: for c in Stage.W: im.set_pixel(Stage.H - 1 - r, c, Color.WHITE if Stage.open(Stage.at(r, c)) and Stage.inside(r, c) else Color.BLACK)
+		ground.set_shader_parameter("plan", ImageTexture.create_from_image(im))
 	ground.set_shader_parameter("dirt", load("res://assets/homelancer/ground/dirt.jpg"))
 	ground.set_shader_parameter("grass", load("res://assets/homelancer/ground/grass.jpg"))
 	var rx := PackedVector2Array(); var rz := PackedVector2Array()
@@ -98,7 +115,7 @@ func _ground() -> void:
 	for f in Plan.FLAGS: fa.append(Vector2(f[2].x, f[2].z))
 	ground.set_shader_parameter("flag_at", fa)
 	ground.set_shader_parameter("half_map", Plan.HALF)
-	ash_img = Image.create(300, 472, false, Image.FORMAT_RG8)
+	ash_img = Image.create(int(Plan.HALF.x * 2.0), int(Plan.HALF.y * 2.0), false, Image.FORMAT_RG8)
 	ash_tex = ImageTexture.create_from_image(ash_img)
 	ground.set_shader_parameter("ash", ash_tex)
 	game.day.watch(ground)
@@ -120,7 +137,7 @@ func stain(at: Vector3, r: float, k: float) -> void:
 	var c := Vector2(at.x + Plan.HALF.x, at.z + Plan.HALF.y)
 	for y in range(int(c.y - r), int(c.y + r) + 1):
 		for x in range(int(c.x - r), int(c.x + r) + 1):
-			if x < 0 or y < 0 or x >= 300 or y >= 472: continue
+			if x < 0 or y < 0 or x >= ash_img.get_width() or y >= ash_img.get_height(): continue
 			var d := Vector2(x, y).distance_to(c) / r
 			if d < 1.0:
 				var v := ash_img.get_pixel(x, y).r
@@ -133,8 +150,8 @@ func shade(t: Transform3D, size: Vector2, reach: float, k := 1.0, on := true) ->
 	var inv := t.affine_inverse()
 	var h := size * 0.5
 	var r := h.length() + reach
-	for y in range(maxi(0, int(t.origin.z + Plan.HALF.y - r)), mini(471, int(t.origin.z + Plan.HALF.y + r)) + 1):
-		for x in range(maxi(0, int(t.origin.x + Plan.HALF.x - r)), mini(299, int(t.origin.x + Plan.HALF.x + r)) + 1):
+	for y in range(maxi(0, int(t.origin.z + Plan.HALF.y - r)), mini(ash_img.get_height() - 1, int(t.origin.z + Plan.HALF.y + r)) + 1):
+		for x in range(maxi(0, int(t.origin.x + Plan.HALF.x - r)), mini(ash_img.get_width() - 1, int(t.origin.x + Plan.HALF.x + r)) + 1):
 			var q := inv * Vector3(x - Plan.HALF.x + 0.5, t.origin.y, y - Plan.HALF.y + 0.5)
 			var d := Vector2(maxf(absf(q.x) - h.x, 0.0), maxf(absf(q.z) - h.y, 0.0)).length()
 			if d < reach:
@@ -291,10 +308,13 @@ func _places() -> void:
 	many(Geo.planter(), _skins[2], pl)
 	for t in pl: box(t, Vector3(2.2, 0.78, 4.0))
 	_green(pl)
+	_masts()
+
+func _masts() -> void:
 	# the flag masts
 	var masts := []
 	for f in Plan.FLAGS: masts.append(Transform3D(Basis(), f[2] + (Vector3(0, 0, 0) if f[0] != "C" else Vector3(0, 0, 7.6 * 0.0))))
-	masts[2].origin = Vector3(10.5, 0, 0) * 0.0 + Vector3(0, 0, -9.0)
+	if Plan.level == "city": masts[2].origin = Vector3(0, 0, -9.0)
 	many(Geo.pole(), _skins[1], masts)
 	for i in 5:
 		var fl := MeshInstance3D.new()
