@@ -221,6 +221,7 @@ static func office() -> Dictionary:
 		for v in q.faces: faces.append(v + q.center)
 	out.whole = st.commit()
 	out.faces = faces
+	out.extra = [_one(out.extra)]
 	_made["office"] = out
 	return out
 
@@ -275,8 +276,18 @@ static func guts(kind: String) -> Array:
 			f.block([-0.3, -0.2, -0.2, -0.3, 0.2, -0.3, 0.3, -0.2, 0.3, 0.2, 0.2, 0.3, -0.2, 0.3, -0.3, 0.2], [7, 21], FH - 0.3, up(Vector3(q[0] * (nx - 0.32), y - FH + (FH - 0.3) * 0.5, q[1] * (nz - 0.32))))
 		out.append(_bake(f))
 		y += FH
+	if not out.is_empty(): out = [_one(out)]
 	_made[kind] = out
 	return out
+
+# many pieces that never move apart, drawn as one
+static func _one(list: Array) -> Dictionary:
+	var st := SurfaceTool.new()
+	var felt := PackedVector3Array()
+	for q in list:
+		st.append_from(q.mesh, 0, Transform3D(Basis(), q.center))
+		for v in q.faces: felt.append(v + q.center)
+	return {"mesh": st.commit(), "center": Vector3.ZERO, "faces": felt}
 
 static func warm(game: Node) -> void:      # get the insides ready while you're still choosing a side
 	for k in GUTS:

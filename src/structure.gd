@@ -113,6 +113,7 @@ func _stuff(e: Dictionary) -> void:
 	m.mesh = e.mesh
 	m.material_override = skin
 	m.visibility_range_end = 170.0
+	if OS.has_feature("web"): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
 	m.position = e.center
 	_extra.append(m)
@@ -160,7 +161,7 @@ func _fall(from: Vector3) -> void:
 	dead = true
 	_open_up()
 	for e in _extra:
-		if e is MeshInstance3D and randf() < 0.5: game.fx.debris(e.global_position, 5.0, 8, Color(0.45, 0.43, 0.4), 0.3, 80.0)
+		if e is MeshInstance3D: for i in 5: game.fx.debris(global_position + Vector3(randf_range(-4, 4), 2.0 + i * 2.5, randf_range(-4, 4)), 5.0, 6, Color(0.45, 0.43, 0.4), 0.3, 80.0)
 		e.queue_free()
 	_extra.clear()
 	if home != null: home.gone()

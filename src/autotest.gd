@@ -493,3 +493,28 @@ func trace() -> void:
 		var a: Array = game.units.filter(func(u): return u.up and u.team == 0); var b: Array = game.units.filter(func(u): return u.up and u.team == 1)
 		var at: Vector3 = r.bomb_at if r.planted else Rounds.SITES[r.plan]
 		print(i * 4, "s blue ", a.size(), " dist ", a.map(func(u): return int(u.global_position.distance_to(at))), " red ", b.size(), " dist ", b.map(func(u): return int(u.global_position.distance_to(at))), " ", r.head(), " worker ", r.worker)
+func objs() -> int:
+	RenderingServer.render_loop_enabled = true
+	for i in 3: await RenderingServer.frame_post_draw
+	return RenderingServer.viewport_get_render_info(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME)
+func blank() -> void:
+	game.fx.light = true
+	RenderingServer.render_loop_enabled = true
+	var d: Node = load("res://src/demo.gd").new(); d.game = game; add_child(d)
+	for i in 4000:
+		await wait(0.5)
+		var n := RenderingServer.viewport_get_render_info(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME)
+		if i % 60 == 0: print("t ", i * 0.5, " objects ", n, " hour ", game.day.clock())
+		if n < 3:
+			print("BLANK at ", i * 0.5, " ", game.day.clock(), " ride ", game.player.ride, " cam ", game.player.cam.global_transform, " fov ", game.player.cam.fov, " far ", game.player.cam.far, " sun ", game.day.sun.global_transform, " e ", game.day.sun.light_energy)
+			d.process_mode = Node.PROCESS_MODE_DISABLED
+			var c := cam(Vector3(0, 60, 100), Vector3.ZERO); print("fresh camera sees ", await objs()); c.queue_free(); game.player.cam.current = true
+			var stack: Array = [get_tree().root]
+			while not stack.is_empty():
+				var at: Node = stack.pop_back()
+				for ch in at.get_children():
+					if ch is Node3D and ch.visible:
+						ch.visible = false; var m: int = await objs(); ch.visible = true; await objs()
+						if m > 2: print("without ", ch.get_path(), " ", ch.get_class(), " objects ", m); stack = [ch]
+					elif not ch is Node3D: stack.append(ch)
+			return

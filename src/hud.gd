@@ -334,7 +334,6 @@ func _draw() -> void:
 	else:
 		txt(F8, c + Vector2(0, -10), "YOU'RE DOWN", 44, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		txt(F6, c + Vector2(0, 24), "Back in %d" % ceili(5.0 - p._down) if game.rounds == null else "You're back next round", 20, DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	if game.bridge != null and game.bridge.note != "": txt(F6, Vector2(24, size.y - 10), game.bridge.note, 12, DIM)
 	for i in game.feed.size():
 		var q: Array = game.feed[i]
 		var a := clampf(6.0 - (game.now - q[2]), 0, 1)

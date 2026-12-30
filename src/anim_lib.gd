@@ -179,11 +179,16 @@ class Driver:
         if sk == null or not is_instance_valid(sk) or pose.is_empty(): return
         var k: = 1.0 - exp(- rate * dt) if dt > 0.0 else 1.0
         for a in AIM:
-            if pose.has(a) and cur.has(a): cur[a] = (cur[a] as Vector3).slerp(pose[a], k).normalized()
+            if pose.has(a) and cur.has(a):
+                var d: = (cur[a] as Vector3).slerp(pose[a], k)
+                cur[a] = d.normalized() if d.is_finite() and d.length_squared() > 0.0001 else (pose[a] as Vector3).normalized()
         var Mq: = M.get_rotation_quaternion()
         for t in TURN:
             var q: Quaternion = pose.get(t, Quaternion())
-            turn[t] = (turn[t] as Quaternion).slerp(q, k)
+            # keep it a true rotation: tiny errors add up over a long battle, and in the finished game (no safety checks)
+            # one bad bone makes the engine stop drawing the whole world
+            var mixed: = (turn[t] as Quaternion).slerp(q.normalized(), k)
+            turn[t] = mixed.normalized() if mixed.is_finite() and mixed.length_squared() > 0.01 else Quaternion()
         var acc: = {}
         for name in ORDER:
             if not idx.has(name): continue
@@ -192,12 +197,13 @@ class Driver:
             var r: Quaternion
             if rest_dir.has(name):
                 var want: Vector3 = accp.inverse() * (M * (cur[name] as Vector3))
-                r = Quaternion(rest_dir[name], want.normalized())
+                r = Quaternion(rest_dir[name], want.normalized()).normalized() if want.is_finite() and want.length_squared() > 0.0001 else Quaternion()
             else:
                 r = Mq * (turn[name] as Quaternion) * Mq.inverse()
-            acc[i] = accp * r
+            acc[i] = (accp * r).normalized()
             var pq: Quaternion = parent_q[i]
-            sk.set_bone_pose_rotation(i, (pq.inverse() * r * pq * (rest_q[i] as Quaternion)).normalized())
+            var out: = (pq.inverse() * r * pq * (rest_q[i] as Quaternion)).normalized()
+            if out.is_finite(): sk.set_bone_pose_rotation(i, out)
 
     func plant_offset() -> float:
         var low: = INF
