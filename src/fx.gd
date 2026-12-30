@@ -142,7 +142,7 @@ func small(p: Vector3) -> void:
 	vfx.emit(Vfx.FIRE, p, Vector3.ZERO, 2.0, 3.6, _r.randf_range(1.0, 1.6), Color(0.28, 0.25, 0.24, 0.95), 0.6, 0.0, 1.0, _r.randf_range(-0.6, 0.6))
 	sparks(p, 8, 7.0)
 
-# the rolling wall of dust when something big comes down, and the thin strips it leaves hanging in the air
+# the rolling wall of dust when something big comes down, and the haze it leaves hanging in the air
 func dust_wall(pos: Vector3, r: float) -> void:
 	var n := 14 if light else 22
 	for i in n:
@@ -164,9 +164,8 @@ func _process(dt: float) -> void:
 		w.t = 0.35
 		w.left -= 1
 		var at: Vector3 = w.p + Vector3(_r.randf_range(-1, 1) * w.r, _r.randf_range(0.7, 6.5), _r.randf_range(-1, 1) * w.r)
-		var a := _r.randf_range(-0.5, 0.5)
-		var g := _r.randf_range(0.52, 0.66)
-		vfx.emit(Vfx.TRAIL, at, Vector3(cos(a), _r.randf_range(-0.05, 0.05), sin(a)) * _r.randf_range(9.0, 20.0), _r.randf_range(0.7, 1.5), _r.randf_range(2.6, 4.4), _r.randf_range(24.0, 38.0), Color(g, g * 0.96, g * 0.91, _r.randf_range(0.3, 0.5)), _r.randf_range(0.0, 0.06))
+		var g := _r.randf_range(0.52, 0.66)      # soft round haze: the old long strips looked like bars sticking out of the building
+		vfx.emit(Vfx.PUFF, at, Vector3(_r.randf_range(0.2, 0.7), 0.05, _r.randf_range(-0.3, 0.3)), _r.randf_range(2.5, 4.5), _r.randf_range(7.0, 11.0), _r.randf_range(10.0, 16.0), Color(g, g * 0.96, g * 0.91, _r.randf_range(0.16, 0.28)), _r.randf_range(0.02, 0.1), 0.0, 0.0, _r.randf_range(-0.6, 0.6), _r.randf_range(2.0, 8.0))
 		if w.left <= 0: _wisps.remove_at(i)
 
 func burn(pos: Vector3, secs: float, k := 1.0) -> void:

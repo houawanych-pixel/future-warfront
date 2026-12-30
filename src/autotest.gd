@@ -238,10 +238,10 @@ func shell() -> void:
 		s.hurt(s.global_position + Vector3(2, 4, s.size.z * 0.5), 6, 300)
 		s.hurt(s.global_position + Vector3(-1, 7, s.size.z * 0.5), 6, 200)
 		print(q[0], " extras ", s._extra.size(), " parts ", s._parts.size(), " hp ", s.hp, " at ", s.global_position)
-		await wait(40.0)
-		cam(s.global_position + Vector3(-13, 9, 24), s.global_position + Vector3(0, 6, 0), 75); await wait(0.1); await snap("shell_%s0" % q[0])
-		for r in s._parts: r.n.visible = false
-		await snap("shell_%s1" % q[0])
+		await wait(12.0)
+		cam(s.global_position + Vector3(-9, 5, 24), s.global_position + Vector3(0, 5, 0), 75); await wait(0.1); await snap("shell_%s0" % q[0])
+		while not s.dead: s.hurt(s.global_position + Vector3(-1, 5, s.size.z * 0.5), 6, 380); await wait(0.6)
+		await wait(14.0); await snap("shell_%s1" % q[0])
 func garage() -> void:
 	game.hud.visible = false; game.player.gun.visible = false
 	game.day.hour = 10.0; game.day.speed = 0.0
@@ -518,3 +518,131 @@ func blank() -> void:
 						if m > 2: print("without ", ch.get_path(), " ", ch.get_class(), " objects ", m); stack = [ch]
 					elif not ch is Node3D: stack.append(ch)
 			return
+func lineup() -> void:         # every model in a folder, side by side:  --dir=/path
+	RenderingServer.render_loop_enabled = true
+	var vp := SubViewport.new(); vp.size = Vector2i(1920, 1000); vp.own_world_3d = true; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(vp)
+	var c := Camera3D.new(); vp.add_child(c); c.projection = Camera3D.PROJECTION_ORTHOGONAL; c.size = 6.6; c.position = Vector3(0, 0, 20)
+	var we := WorldEnvironment.new(); we.environment = Environment.new(); we.environment.background_mode = Environment.BG_COLOR; we.environment.background_color = Color(0.35, 0.37, 0.4); we.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; we.environment.ambient_light_color = Color.WHITE; we.environment.ambient_light_energy = 0.7; vp.add_child(we)
+	var l := DirectionalLight3D.new(); l.rotation_degrees = Vector3(-35, 30, 0); l.light_energy = 1.3; vp.add_child(l)
+	var fs := Array(DirAccess.get_files_at(game.opts.dir)).filter(func(f): return f.ends_with(".glb"))
+	fs.sort()
+	for i in fs.size():
+		var d := GLTFDocument.new(); var s := GLTFState.new()
+		if d.append_from_file(str(game.opts.dir) + "/" + fs[i], s) != OK: print("bad ", fs[i]); continue
+		var n: Node3D = d.generate_scene(s); vp.add_child(n)
+		for ap in n.find_children("*", "AnimationPlayer", true, false): ap.queue_free()
+		var b := BodyDriver.aabb_of(n); var k := 1.9 / maxf(b.size.y, b.size.x * 0.8)
+		n.scale = Vector3.ONE * k; n.position = Vector3((i % 9) * 1.35 - 5.4, 1.15 - (i / 9) * 2.15, 0) - b.position * Vector3(0, k, 0)
+		var t := Label3D.new(); t.text = (fs[i] as String).get_basename(); t.pixel_size = 0.0035; vp.add_child(t); t.position = Vector3((i % 9) * 1.35 - 5.4, 1.08 - (i / 9) * 2.15, 3)
+	for k in 6: await RenderingServer.frame_post_draw
+	vp.get_texture().get_image().save_png(out + "/lineup.png")
+	RenderingServer.render_loop_enabled = false
+
+func army() -> void:           # can you see who is who, near and far, day and night?
+	game.hud.visible = false; game.player.gun.visible = false
+	game.day.speed = 0.0
+	game.live = false
+	var at := Vector3(4, 0, 128)
+	for i in 5: for t in 2:
+		var b := BodyDriver.new(); game.world.add_child(b)
+		Army.soldier(b, game, t, i)
+		b.global_position = at + Vector3(-1.4 - i * 1.15 if t == 0 else 1.4 + i * 1.15, 0, 0); b.rotation.y = PI
+		b.aim = float(i % 2)
+	for i in 7:
+		var b := BodyDriver.new(); game.world.add_child(b); Army.folk(b, i); b.armed = false
+		b.global_position = at + Vector3(-3.6 + i * 1.2, 0, -4.0); b.rotation.y = PI
+	for q in [["near", 9.0, 10.0, 45.0], ["far", 38.0, 10.0, 65.0], ["night", 22.0, 23.0, 50.0]]:
+		game.day.hour = q[2]; game.day.apply()
+		cam(at + Vector3(0, 1.8, q[1]), at + Vector3(0, 1.1, 0), q[3])
+		await wait(1.0)
+		await snap("army_" + q[0])
+
+func towers() -> void:         # each tower by itself, to find pieces that don't belong
+	RenderingServer.render_loop_enabled = true
+	var vp := SubViewport.new(); vp.size = Vector2i(2000, 1100); vp.own_world_3d = true; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(vp)
+	var c := Camera3D.new(); vp.add_child(c); c.far = 900
+	var we := WorldEnvironment.new(); we.environment = Environment.new(); we.environment.background_mode = Environment.BG_COLOR; we.environment.background_color = Color(0.5, 0.6, 0.7); we.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; we.environment.ambient_light_color = Color.WHITE; we.environment.ambient_light_energy = 0.7; vp.add_child(we)
+	var l := DirectionalLight3D.new(); l.rotation_degrees = Vector3(-35, 30, 0); vp.add_child(l)
+	var i := 0
+	var had := {}
+	for q in game.city.structures:
+		if had.has(q.kind) or q.kind == "span": continue
+		had[q.kind] = 1
+		var m: Mesh = q._whole.mesh
+		ResourceSaver.save(m, "/home/claude/tw/%s.res" % q.kind)
+		var ff := FileAccess.open("/home/claude/tw/%s.json" % q.kind, FileAccess.WRITE)
+		var ar := []
+		for s in m.get_surface_count():
+			var A := m.surface_get_arrays(s)
+			var V: PackedVector3Array = A[0]; var U: PackedVector2Array = A[4]; var I = A[12]
+			ar.append({"v": Array(V).map(func(v): return [v.x, v.y, v.z]), "u": Array(U).map(func(v): return [v.x, v.y]), "i": Array(I) if I != null else []})
+		ff.store_string(JSON.stringify(ar)); ff.close()
+		var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = game.city.skin(1); vp.add_child(mi)
+		var k: float = 46.0 / m.get_aabb().size.y
+		k = minf(k, 34.0 / maxf(m.get_aabb().size.x, m.get_aabb().size.z))
+		mi.scale = Vector3.ONE * k; mi.position = Vector3((i % 6) * 40.0 - 100.0, -(i / 6) * 60.0, 0); mi.rotation.y = 0.5
+		var t := Label3D.new(); t.text = q.kind; t.pixel_size = 0.09; vp.add_child(t); t.position = mi.position + Vector3(0, -4, 20)
+		i += 1
+	c.projection = Camera3D.PROJECTION_ORTHOGONAL; c.size = 125.0; c.position = Vector3(0, -5, 300)
+	for k in 6: await RenderingServer.frame_post_draw
+	vp.get_texture().get_image().save_png(out + "/towers.png")
+	RenderingServer.render_loop_enabled = false
+
+func fly() -> void:            # the new machines: thrust every way, the flames, the sword
+	game.opts["touch"] = "1"
+	game.start(0)
+	game.day.hour = 10.0; game.day.speed = 0.0
+	for u in game.units: u.set_physics_process(false); u.global_position = Vector3(140, 0, 200)
+	var p: Player = game.player
+	p.auto = false
+	for k in ["jet", "mech"]:
+		var v: Vehicle = game.vehicles.filter(func(q): return q.kind == k and q.team == 0 and q.up)[0]
+		v.global_position = Vector3(0, 0.1, 60); v.rotation.y = 0.0
+		p.global_position = v.global_position + Vector3(3, 0, 0); await wait(0.2)
+		v.enter(p); p.rotation.y = 0.0; p.pitch = -0.05; await wait(0.4)
+		var was := v.global_position
+		var tell := func(n: String):
+			var l: Vector3 = v.global_position - was
+			print(k, " ", n, ": forward ", snappedf(-l.z, 0.1), " right ", snappedf(l.x, 0.1), " up ", snappedf(l.y, 0.1)); was = v.global_position
+		p.want_move = Vector2.ZERO; p.want_jump = true; await wait(1.6); tell.call("thrust, no stick"); await snap("fly_%s0up" % k)
+		p.want_move = Vector2(1, 0); await wait(1.0); tell.call("thrust right"); await snap("fly_%s1side" % k)
+		p.want_move = Vector2(0, 1); await wait(1.2); tell.call("thrust back"); await snap("fly_%s2back" % k)
+		v.fuel = 1.0; p.want_move = Vector2(0, -1); await wait(1.4); tell.call("thrust ahead"); await snap("fly_%s3ahead" % k)
+		p.want_move = Vector2.ZERO; p.want_jump = false
+		for i in 3: await wait(1.0); tell.call("off %d s, height %.1f" % [i + 1, v.global_position.y])
+		v.leave(); await wait(0.2)
+		if k == "mech":
+			v.global_position = Vector3(0, 0, 40); v.enter(p); p.rotation.y = 0.0; await wait(0.6)
+			var e = game.units.filter(func(u): return u.team == 1 and u.kind == "robot")[0]
+			e.global_position = v.global_position + Vector3(1.5, 0, -7.0); await wait(0.2)
+			for i in 3:
+				v.third(); await wait([0.2, 0.26, 0.42][i]); await snap("fly_sword%d" % i); await wait([0.4, 0.45, 0.8][i])
+			print("robot in reach: health ", e.hp, "  blade away ", not v._blade.visible, "  rifle back ", v._body.armed)
+			v.leave()
+		v.global_position = Vector3(500, 0, 0)
+
+func close() -> void:          # the new machines up close, both colours
+	game.hud.visible = false
+	game.start(0)
+	game.day.hour = 10.0; game.day.speed = 0.0
+	var p: Player = game.player
+	for u in game.units: u.set_physics_process(false); u.global_position = Vector3(140, 0, 200)
+	for t in 2:
+		for k in ["walker", "jet", "mech"]:
+			var v: Vehicle = game.vehicles.filter(func(q): return q.kind == k and q.team == t and q.up)[0]
+			v.global_position = Vector3(0, 0.1, 60); v.rotation.y = 0.0
+			await wait(0.3)
+			for l in v._legs: l.start()
+			if k == "walker":
+				cam(Vector3(-7, 4.5, 50), Vector3(0, 2.4, 59), 60); await wait(0.1); await snap("close_%d%s0" % [t, k])
+				v.enter(p); p.rotation.y = 0.0; p.want_move = Vector2(0, -1); await wait(1.3)
+				cam(v.global_position + Vector3(9, 3.5, 7), v.global_position + Vector3(0, 2.2, 0), 60); await wait(0.03); await snap("close_%d%s1" % [t, k])
+			else:
+				v.enter(p); p.rotation.y = 0.0; p.want_jump = k == "jet"; p.want_move = Vector2.ZERO
+				if k == "jet":
+					await wait(0.9); p.want_move = Vector2(0, -1); await wait(0.6)
+					cam(v.global_position + Vector3(7, 3, 11), v.global_position + Vector3(0, 1, 1), 60); await wait(0.02); await snap("close_%d%s0" % [t, k])
+				else:
+					for i in 2: v.third(); await wait(0.3); cam(v.global_position + Vector3(-9 + i * 18, 4, -8), v.global_position + Vector3(0, 3.4, 0), 60); await wait(0.02); await snap("close_%d%s%d" % [t, k, i]); await wait(0.5)
+			p.want_jump = false; p.want_move = Vector2.ZERO
+			v.leave(); v.global_position = Vector3(500 + t * 40, 0, 0)

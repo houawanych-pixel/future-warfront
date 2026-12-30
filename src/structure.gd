@@ -24,9 +24,33 @@ static var _stand := {}
 var _angle := 0.0
 var _omega := 0.0
 static var _solid := {}
+# two of the towers came with square light rings wider than their rounded walls: loose lines in the air. They come off.
+const RINGS := {"neo_b": [Vector2(3.24, 3.7), Vector2(6.25, 6.68)], "neo_f": [Vector2(4.3, 4.6), Vector2(7.9, 8.38)]}
+static var _bare := {}
+static func _strip(m: Mesh, y: float, rings: Array) -> Mesh:
+	if _bare.has(m): return _bare[m]
+	var out := ArrayMesh.new()
+	for s in m.get_surface_count():
+		var a := m.surface_get_arrays(s)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var ix = a[Mesh.ARRAY_INDEX]
+		if ix == null or ix.is_empty(): ix = PackedInt32Array(range(v.size()))
+		var keep := PackedInt32Array()
+		for i in range(0, ix.size(), 3):
+			var lo := minf(v[ix[i]].y, minf(v[ix[i + 1]].y, v[ix[i + 2]].y)) + y
+			var hi := maxf(v[ix[i]].y, maxf(v[ix[i + 1]].y, v[ix[i + 2]].y)) + y
+			var off := false
+			for r in rings: off = off or (lo > r.x and hi < r.y)
+			if not off: for j in 3: keep.append(ix[i + j])
+		if keep.is_empty(): continue
+		a[Mesh.ARRAY_INDEX] = keep
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	_bare[m] = out if out.get_surface_count() > 0 else m
+	return _bare[m]
 static var _hulls := {}
 
 func raise(g: Node, a_kind: String, scene_root: Node3D, a_skin: ShaderMaterial, a_hp: float, is_tower: bool, scale_by: float) -> void:
+	if a_kind.begins_with("neo"): a_hp *= 1.25      # time to use the open building before it comes down
 	game = g; kind = a_kind; skin = a_skin; hp = a_hp; hp_max = a_hp; tower = is_tower; S = scale_by
 	collision_layer = 1
 	collision_mask = 0
@@ -34,6 +58,9 @@ func raise(g: Node, a_kind: String, scene_root: Node3D, a_skin: ShaderMaterial, 
 	scene_root.scale = Vector3.ONE * S
 	_whole = scene_root.get_node("whole")
 	_whole.material_override = skin
+	if RINGS.has(kind):
+		for c in scene_root.get_children():
+			if c is MeshInstance3D: c.mesh = _strip(c.mesh, c.position.y, RINGS[kind])
 	size = _whole.mesh.get_aabb().size * S
 	for c in scene_root.get_children():
 		if c != _whole and c is MeshInstance3D:
@@ -138,12 +165,19 @@ func hurt(at: Vector3, r: float, dmg: float) -> void:
 		_fall(at)
 		return
 	if dmg < 60.0: return
+	var first := not _open
 	_open_up()
 	torn.set_shader_parameter("soot", clampf(1.0 - hp / hp_max, 0.0, 0.75))
 	# knock out what the blast reached, but leave it something to stand on
 	var near := _parts.filter(func(q): return q.n.global_position.distance_to(at) < r * 0.75 + maxf(q.size.x, q.size.y) * 0.45)
 	near.sort_custom(func(a, b): return a.n.global_position.distance_to(at) < b.n.global_position.distance_to(at))
-	var many := mini(near.size(), mini(3 if bag.has("parts") else 2, _parts.size() - 6))
+	# the hit that opens the shell always leaves a way in at street level, on the side it was hit from
+	if first and kind.begins_with("neo"):
+		var low := _parts.filter(func(q): return q.n.global_position.y - q.size.y * 0.5 < 1.6 and q.size.y > 2.0)
+		low.sort_custom(func(a, b): return (a.n.global_position * Vector3(1, 0, 1)).distance_to(at * Vector3(1, 0, 1)) < (b.n.global_position * Vector3(1, 0, 1)).distance_to(at * Vector3(1, 0, 1)))
+		if not low.is_empty():
+			near.erase(low[0]); near.push_front(low[0])
+	var many := mini(near.size(), mini(3 if bag.has("parts") or first else 2, _parts.size() - 6))
 	if home != null: home.shock(at, r + 5.0)
 	if many <= 0: return
 	var rub := Rubble.make(game, 5.0)

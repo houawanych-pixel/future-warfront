@@ -1,6 +1,6 @@
 extends Node3D
 # Future Warfront: the match. Conquest rules: hold flags, bleed the other side's tickets.
-const VERSION := "v0.7.2"
+const VERSION := "v0.8.0"
 const TICKETS := 250
 var world := Node3D.new()
 var day := DayNight.new()
@@ -98,6 +98,7 @@ func dress() -> void:
 		colors[t] = [PAINT[picks[t][0]][1], PAINT[picks[t][1]][2], PAINT[picks[t][1]][2]]
 	for i in _team_skins.size(): _wear(_team_skins[i], i)
 	for i in Vehicle._coats.size(): Vehicle._coats[i].set_shader_parameter("accent", colors[i][1])
+	Army.dress(self)
 	_flags_paint()
 
 func _wear(m: ShaderMaterial, i: int) -> void:
@@ -179,6 +180,20 @@ func _physics_process(dt: float) -> void:
 		_tick = 0.25
 		if rounds == null: _conquest(0.25)
 	if Engine.get_physics_frames() % 6 == 0: _find_use()
+	if Engine.get_physics_frames() % 5 == 0: _notice()
+
+# enemies you could see for yourself get a small red mark: one look at a time, a few people per tick
+var _look_i := 0
+func _notice() -> void:
+	if units.is_empty() or not player.up: return
+	var from := player.cam.global_position
+	var f := -player.cam.global_transform.basis.z
+	for k in 5:
+		_look_i = (_look_i + 1) % units.size()
+		var u = units[_look_i]
+		if not u.up or u.team == player.team: continue
+		var d: Vector3 = u.chest() - from
+		if d.length() < 90.0 and d.normalized().dot(f) > 0.45 and sees(from, u.chest()): u.seen = maxf(u.seen, now + 1.1)
 
 func _find_use() -> void:
 	use = null

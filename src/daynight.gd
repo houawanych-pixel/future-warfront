@@ -104,7 +104,7 @@ func apply() -> void:
 	smat.set_shader_parameter("sun_dir", dir)
 	smat.set_shader_parameter("drift", Time.get_ticks_msec() * 0.000006)
 	env.ambient_light_color = (a[6] as Color).lerp(b[6], k)
-	env.ambient_light_energy = lerpf(a[7], b[7], k)
+	env.ambient_light_energy = lerpf(a[7], b[7], k) * 1.5       # shade stays readable: people standing in it have to be seen
 	env.fog_light_color = hz
 	if goggles: env.ambient_light_energy *= lerpf(1.0, 2.1, 1.0 - smoothstep(-0.05, 0.16, dir.y)); env.ambient_light_color = Color(1, 1, 1).lerp(env.ambient_light_color, 0.4)
 	night = 1.0 - smoothstep(-0.05, 0.16, dir.y)

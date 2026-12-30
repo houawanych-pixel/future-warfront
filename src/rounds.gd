@@ -52,7 +52,7 @@ func round_on() -> void:
 	else:
 		for i in 3:
 			var p := Person.new()
-			p.game = game; p.home = self
+			p.game = game; p.home = self; p.who = i + randi() % 2 * 3
 			game.world.add_child(p)
 			p.put(HELD + Vector3(cos(i * 2.1), 0, sin(i * 2.1)) * 2.6)
 			people.append(p)
@@ -224,15 +224,15 @@ class Person:
 	var home: Node
 	var up := true
 	var lead = null
+	var who := 0
 	var _b := BodyDriver.new()
 	var _path := PackedVector2Array()
 	var _i := 0
 	var _t := 0.0
 	func put(at: Vector3) -> void:
 		add_child(_b)
-		_b.setup(preload("res://assets/slim/future_soldier.scn"), 1.74)
+		Army.folk(_b, who)
 		_b.armed = false
-		_b.paint(Color(0.62, 0.6, 0.55), Color(0.2, 0.22, 0.27), Color(0.95, 0.75, 0.2))
 		_b.crouch = 1.0
 		global_position = at
 	func gone() -> void:

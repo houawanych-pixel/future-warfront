@@ -38,6 +38,7 @@ func _layout() -> void:
 	_btn["hook"] = [f + Vector2(cos(deg_to_rad(219)), sin(deg_to_rad(219))) * 288.0, 45.0]
 	if game.player.ride != null:
 		for b in ["hook", "reload"]: _btn.erase(b)
+		if game.player.ride.K.has("c"): _btn["third"] = [f + Vector2(cos(deg_to_rad(219)), sin(deg_to_rad(219))) * 288.0, 45.0]
 		if not game.player.ride.K.has("b"): _btn.erase("swap")
 		if not game.player.ride.kind in ["board", "mech", "jet"]: _btn.erase("jump")
 	if game.use != null: _btn["use"] = [Vector2(size.x * 0.5 + 190, size.y * 0.5 + 96), 54.0]
@@ -86,6 +87,8 @@ func _input(e: InputEvent) -> void:
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6:
 				if game.player.ride == null: game.player.swap(e.physical_keycode - KEY_1)
 				elif e.physical_keycode == KEY_2: game.player.ride.second()
+				elif e.physical_keycode == KEY_3: game.player.ride.third()
+			KEY_V: if game.player.ride != null: game.player.ride.third()
 			KEY_B: if game.player.ride == null: game.player.swap(5 if game.player.weapon != 5 else game.player.last_weapon)
 			KEY_X: if game.player.ride == null: game.player.swap(game.player.last_weapon)
 			KEY_E: game.do_use()
@@ -138,6 +141,7 @@ func _press(i: int, at: Vector2) -> void:
 				"reload": _reload()
 				"light", "night", "laser": game.player.tools.toggle(b)
 				"hook": game.player.hook.fire()
+				"third": game.player.ride.third()
 				"use": game.do_use()
 				"auto": game.player.auto = not game.player.auto
 			return
@@ -486,7 +490,7 @@ func _controls(mine: Color) -> void:
 		draw_arc(q[0], q[1], 0, TAU, 40, Color(1, 1, 1, 0.55 if big_one else 0.32), 3 if big_one else 2, true)
 		_icon(b, q[0] + Vector2(0, 0 if big_one or b == "fire2" or q[1] < 40.0 else -7), 1.5 if big_one else 1.0)
 		if not b in ["fire", "fire2", "light", "night", "laser"]:
-			var label: String = {"jump": "JUMP" if game.player.ride == null else "UP", "aim": "AIM", "swap": (Player.W[game.player.last_weapon].name as String).split(" ")[0].left(8) if game.player.ride == null else (game.player.ride.K.get("b", [""])[0] as String).to_upper(), "reload": "RELOAD", "auto": "AUTO", "hook": "HOOK", "use": game.use.say.call() if game.use != null else ""}[b]
+			var label: String = {"jump": "JUMP" if game.player.ride == null else ("UP" if game.player.ride.kind == "board" else "THRUST"), "third": ("SWORD" if game.player.ride.K.c[0] == "sword" else ("ROCKETS" if game.player.ride._rack <= 0.0 else "%d" % ceili(game.player.ride._rack))) if game.player.ride != null and game.player.ride.K.has("c") else "", "aim": "AIM", "swap": (Player.W[game.player.last_weapon].name as String).split(" ")[0].left(8) if game.player.ride == null else (game.player.ride.K.get("b", [""])[0] as String).to_upper(), "reload": "RELOAD", "auto": "AUTO", "hook": "HOOK", "use": game.use.say.call() if game.use != null else ""}[b]
 			txt(F6, q[0] + Vector2(0, 28), label, 13 if b != "use" else 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	if _btn.has("jump"): draw_arc(_btn.jump[0], _btn.jump[1] - 4, -PI * 0.5, -PI * 0.5 + TAU * (game.player.fuel if game.player.ride == null else game.player.ride.fuel), 30, mine, 3, true)
 
@@ -518,6 +522,15 @@ func _icon(b: String, c: Vector2, k: float) -> void:
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -13), c + Vector2(3, -9), c + Vector2(3, 16), c + Vector2(-7, 13)]), INK)
 		"jump":
 			for y in [-8, 2]: draw_polyline(PackedVector2Array([c + Vector2(-12, y + 8), c + Vector2(0, y - 3), c + Vector2(12, y + 8)]), INK, 4.0, true)
+		"third":
+			if game.player.ride != null and game.player.ride.K.c[0] == "sword":      # a blade
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-5, 6), c + Vector2(12, -15), c + Vector2(15, -16), c + Vector2(14, -12), c + Vector2(-2, 9)]), INK)
+				draw_line(c + Vector2(-10, 2), c + Vector2(1, 13), INK, 3.0, true)
+				draw_line(c + Vector2(-5, 8), c + Vector2(-13, 16), INK, 4.0, true)
+			else:                                                                    # a rack of rockets
+				for y in [-9, 0, 9]:
+					draw_rect(Rect2(c + Vector2(-13, y - 2.5), Vector2(18, 5)), INK)
+					draw_colored_polygon(PackedVector2Array([c + Vector2(6, y - 3), c + Vector2(15, y), c + Vector2(6, y + 3)]), INK)
 		"aim":
 			draw_arc(c, 10, 0, TAU, 28, INK, 2.5, true)
 			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]: draw_line(c + d * 6, c + d * 16, INK, 2.5)

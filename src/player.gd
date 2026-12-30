@@ -6,8 +6,8 @@ const W := [
 	{"name": "RIFLE", "model": "wpn_gunnar_rifle", "len": 0.86, "clip": 30, "spare": 240, "gap": 0.092, "dmg": 25.0, "load": 1.7, "hip": 0.016, "aim": 0.004, "zoom": 46.0, "kick": 0.0045, "snd": ["rifle_semi_1", -5.0, 1.0], "at": Vector3(0.24, -0.25, -0.58), "sight": 0.2},
 	{"name": "SNIPER", "model": "wpn_rail_rifle", "flip": true, "len": 1.35, "clip": 5, "spare": 40, "gap": 1.25, "dmg": 120.0, "load": 2.6, "hip": 0.045, "aim": 0.0, "zoom": 9.0, "kick": 0.035, "snd": ["sniper_shot", 2.0, 1.0], "at": Vector3(0.22, -0.24, -0.72), "scope": true, "far": 420.0},
 	{"name": "HEAVY GUN", "model": "mech_gun_futuristic", "len": 0.98, "clip": 120, "spare": 360, "gap": 0.05, "dmg": 17.0, "load": 3.6, "hip": 0.026, "aim": 0.014, "zoom": 58.0, "kick": 0.003, "snd": ["heavy_rifle", -5.0, 1.35], "at": Vector3(0.28, -0.36, -0.6), "slow": 0.72, "sight": 0.225},
-	{"name": "ROCKET", "model": "wpn_twin_cannon", "flip": true, "len": 1.0, "clip": 1, "spare": 8, "gap": 0.5, "dmg": 0.0, "load": 2.4, "hip": 0.0, "aim": 0.0, "zoom": 46.0, "kick": 0.02, "at": Vector3(0.24, -0.25, -0.58)},
-	{"name": "GRENADE", "model": "", "len": 0.0, "clip": 1, "spare": 5, "gap": 0.6, "dmg": 0.0, "load": 0.8, "hip": 0.0, "aim": 0.0, "zoom": 60.0, "kick": 0.0, "at": Vector3(0.2, -0.22, -0.42)},
+	{"name": "ROCKET", "model": "wpn_twin_cannon", "flip": true, "len": 1.0, "clip": 4, "spare": 28, "gap": 0.7, "dmg": 0.0, "load": 2.2, "hip": 0.0, "aim": 0.0, "zoom": 46.0, "kick": 0.02, "at": Vector3(0.24, -0.25, -0.58)},
+	{"name": "GRENADE", "model": "", "len": 0.0, "clip": 1, "spare": 9, "gap": 0.6, "dmg": 0.0, "load": 0.8, "hip": 0.0, "aim": 0.0, "zoom": 60.0, "kick": 0.0, "at": Vector3(0.2, -0.22, -0.42)},
 	{"name": "BINOCULARS", "model": "", "len": 0.0, "clip": 1, "spare": 0, "gap": 0.5, "dmg": 0.0, "load": 0.1, "hip": 0.0, "aim": 0.0, "zoom": 7.0, "kick": 0.0, "at": Vector3(0.0, -0.13, -0.3), "scope": true}]
 var game: Node
 var last_weapon := 3

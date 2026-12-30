@@ -38,7 +38,7 @@ func _tune(dt: float) -> void:
 	elif fps > 55: _good += dt; _f = 0.0
 	else: _f = 0.0; _good = 0.0
 	var want := scale
-	if _f > 1.6: want = maxf(0.45, scale - 0.1); _f = 0.0
+	if _f > 1.6: want = maxf(0.6, scale - 0.1); _f = 0.0
 	if _good > 12.0: want = minf(0.9, scale + 0.05); _good = 0.0
 	if want != scale:
 		scale = want
@@ -46,7 +46,7 @@ func _tune(dt: float) -> void:
 	# the first luxuries to go. The light and the glow stay switched on, only smaller: switching them off mid-battle
 	# makes the phone rebuild every surface at once
 	if scale <= 0.7 and fps < 32: game.day.sun.directional_shadow_max_distance = 45.0
-	if scale <= 0.5 and fps < 28: game.day.sun.directional_shadow_max_distance = 12.0
+	if scale <= 0.61 and fps < 28: game.day.sun.directional_shadow_max_distance = 12.0
 
 func look() -> Dictionary:
 	var p: Player = game.player

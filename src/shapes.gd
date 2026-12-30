@@ -133,3 +133,13 @@ static func bomb() -> ArrayMesh:       # a hard case with a lit panel and three 
 	for x in [-0.2, 0.0, 0.2]: g.pull(ring(0.07, 10), [0, 1], 0.36, Transform3D(Basis(), Vector3(x, 0.37, -0.04)), 14)
 	g.pull(Geo.P([-0.13, 0.33, 0.13, 0.33, 0.13, 0.36, -0.13, 0.36]), [2], 0.12, Transform3D(Basis(), Vector3(0, 0.0, 0.18)), 2)
 	return g.done()
+
+static func sword() -> ArrayMesh:      # the mech's blade, 5.4 m: a dark spine with a burning edge on both sides. The hand holds z = 0
+	var g := Geo.new()
+	var lay := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO)
+	# seen flat: tang, shoulders, long edge, clipped point. Two halves so both faces are bevelled
+	g.pull(Geo.P([-0.15, 0.55, 0.15, 0.55, 0.3, 0.8, 0.27, 4.3, 0.02, 5.3, -0.18, 4.7, -0.3, 4.2, -0.32, 0.8]), [0, 12, 12, 12, 12, 12, 12, 12], 0.05, lay, 2)
+	g.pull(Geo.P([-0.1, 0.5, 0.1, 0.5, 0.17, 0.85, 0.15, 4.0, 0.0, 4.5, -0.15, 4.0, -0.18, 0.85]), [0, 0, 1, 0, 0, 0, 0], 0.13, lay, 0)
+	g.pull(Geo.P([-0.46, 0.38, 0.46, 0.38, 0.55, 0.5, 0.42, 0.66, -0.42, 0.66, -0.55, 0.5]), [0, 1, 0, 1, 0, 1], 0.24, lay, 0)
+	g.pull(Geo.P([-0.08, -0.05, 0.0, -0.09, 0.08, -0.05, 0.1, 0.02, 0.05, 0.1, -0.05, 0.1, -0.1, 0.02]), [10, 10, 0, 10, 10, 10, 0], 1.0, Transform3D(Basis(), Vector3(0, 0, 0.12)), 0)
+	return g.done()
