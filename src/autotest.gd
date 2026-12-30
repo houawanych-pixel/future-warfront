@@ -31,8 +31,8 @@ func look() -> void:
 	game.hud.visible = false
 	game.player.gun.visible = false
 	game.day.speed = 0.0
-	for q in [["above", Vector3(150, 190, 300), Vector3(0, 0, 20), 9.5], ["street", Vector3(3, 1.7, 150), Vector3(-2, 9, 60), 9.5], ["plaza", Vector3(-17, 1.7, 24), Vector3(6, 7, -8), 16.8], ["garden", Vector3(112, 2.0, -8), Vector3(88, 3, -36), 10.0],
-		["market", Vector3(-76, 1.7, 13), Vector3(-98, 2, 40), 15.0], ["power", Vector3(78, 3, 78), Vector3(97, 2, 99), 18.6], ["night", Vector3(3, 1.7, 150), Vector3(-2, 9, 60), 23.0], ["base", Vector3(30, 9, 232), Vector3(-10, 2, 190), 7.0], ["deck", Vector3(66, 12, 0), Vector3(-20, 10, 0), 12.0]]:
+	for q in ([["night", Vector3(3, 1.7, 150), Vector3(-2, 9, 60), 23.0], ["lamps", Vector3(-6, 1.7, 100), Vector3(12, 4, 60), 0.5], ["power", Vector3(78, 3, 78), Vector3(97, 2, 99), 18.6]] if game.opts.has("few") else [["above", Vector3(150, 190, 300), Vector3(0, 0, 20), 9.5], ["street", Vector3(3, 1.7, 150), Vector3(-2, 9, 60), 9.5], ["plaza", Vector3(-17, 1.7, 24), Vector3(6, 7, -8), 16.8], ["garden", Vector3(112, 2.0, -8), Vector3(88, 3, -36), 10.0],
+		["market", Vector3(-76, 1.7, 13), Vector3(-98, 2, 40), 15.0], ["power", Vector3(78, 3, 78), Vector3(97, 2, 99), 18.6], ["night", Vector3(3, 1.7, 150), Vector3(-2, 9, 60), 23.0], ["base", Vector3(30, 9, 232), Vector3(-10, 2, 190), 7.0], ["deck", Vector3(66, 12, 0), Vector3(-20, 10, 0), 12.0]]):
 		game.day.hour = q[3]; game.day.apply()
 		cam(q[1], q[2])
 		await wait(0.25)

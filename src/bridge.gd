@@ -35,6 +35,7 @@ func _tune(dt: float) -> void:
 	if want != scale:
 		scale = want
 		get_viewport().scaling_3d_scale = scale
+	if scale <= 0.7 and fps < 32: game.day.env.glow_enabled = false      # the first luxuries to go
 	if scale <= 0.55 and fps < 30: game.day.sun.shadow_enabled = false
 
 func look() -> Dictionary:

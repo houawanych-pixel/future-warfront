@@ -1,7 +1,7 @@
 config_version=5
 [application]
 config/name="Future Warfront"
-config/version="0.2"
+config/version="0.3"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.3")
 [display]
@@ -22,3 +22,21 @@ textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=1
 lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/size.mobile=2048
+
+[shader_globals]
+sky_top_g={
+"type": "color",
+"value": Color(0.14, 0.34, 0.66, 1)
+}
+sky_low_g={
+"type": "color",
+"value": Color(0.6, 0.68, 0.74, 1)
+}
+sky_glow_g={
+"type": "color",
+"value": Color(0.5, 0.45, 0.35, 1)
+}
+sun_at_g={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}

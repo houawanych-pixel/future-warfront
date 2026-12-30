@@ -14,6 +14,20 @@ uniform float ghost = 0.0;      // see-through while your own men are behind it
 varying flat float own;
 varying vec3 rest;
 varying float high;
+varying vec3 wpos;
+varying vec3 wnor;
+global uniform vec4 sky_top_g : source_color;
+global uniform vec4 sky_low_g : source_color;
+global uniform vec4 sky_glow_g : source_color;
+global uniform vec3 sun_at_g;
+// what a shiny face sees: the same sky the day is painting, down to the street
+vec3 mirror(vec3 d) {
+	float y = d.y;
+	vec3 c = mix(sky_low_g.rgb, sky_top_g.rgb, pow(clamp(y * 1.25, 0.0, 1.0), 0.55));
+	c = mix(c, vec3(0.12, 0.125, 0.135) + sky_low_g.rgb * 0.18, smoothstep(0.04, -0.12, y));
+	float s = max(dot(d, sun_at_g), 0.0);
+	return c + sky_glow_g.rgb * pow(s, 10.0) * 0.6 + vec3(1.0, 0.9, 0.7) * pow(s, 260.0) * 2.2;
+}
 float h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float n2(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
@@ -23,7 +37,9 @@ float n2(vec2 p) {
 void vertex() {
 	own = seed + by_place * fract(sin(dot(MODEL_MATRIX[3].xz, vec2(12.9, 78.2))) * 43758.5) * 50.0;
 	rest = VERTEX;
-	high = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	high = wpos.y;
+	wnor = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 float hash_row(float y) { return fract(sin(y * 91.7) * 4375.5); }
 float box(vec2 q, vec2 lo, vec2 hi, float aa) {
@@ -149,6 +165,42 @@ void fragment() {
 		}
 		rough = 0.28; metal = 0.25; spec = 0.7;
 	}
+	// roughness detail: stains, rain streaks and rubbed edges break up every flat face
+	float stain = n2(f * vec2(0.9, 0.35) + own) * 0.6 + n2(f * vec2(3.7, 1.1) + own * 2.0) * 0.4;
+	float streak = smoothstep(0.55, 0.85, n2(vec2(f.x * 5.0 + own, f.y * 0.22))) * step(abs(wnor.y), 0.5);
+	if (kind < 1.5 || (kind > 4.5 && kind < 8.5)) {
+		c *= 0.8 + 0.34 * stain;
+		c = mix(c, c * vec3(0.62, 0.59, 0.55), streak * 0.42 * near);
+		rough = clamp(rough + 0.3 * stain, 0.0, 1.0);
+	}
+	// a bump from the panel joints, close up only
+	if (near > 0.25 && kind > 0.5 && kind < 1.5) {
+		vec2 g = f / vec2(1.3, 1.9);
+		g.x += 0.37 * hash_row(floor(g.y) + own);
+		vec2 q = min(fract(g), 1.0 - fract(g));
+		float edge = smoothstep(0.0, 0.03, min(q.x, q.y));
+		c *= mix(1.0, 0.8 + 0.2 * smoothstep(0.0, 0.09, min(q.x, q.y)), near);
+		rough += (1.0 - edge) * 0.2;
+	}
+	// sky in the glass and on polished paint
+	vec3 look = normalize(wpos - CAMERA_POSITION_WORLD);
+	float shine = 0.0;
+	if (kind > 2.5 && kind < 3.5) shine = 0.8;
+	else if (kind > 8.5 && kind < 9.5) shine = 0.35;
+	else if (kind > 12.5 && kind < 13.5) shine = 0.6;
+	else if (kind > 10.5 && kind < 11.5) shine = 0.3;
+	if (shine > 0.0) {
+		vec3 wn = normalize(wnor + vec3(n2(f * 1.3 + own) - 0.5, 0.0, n2(f * 1.1 + own + 9.0) - 0.5) * 0.05);
+		float fr = 0.14 + 0.86 * pow(1.0 - clamp(dot(-look, wn), 0.0, 1.0), 3.0);
+		vec3 m = mirror(reflect(look, wn));
+		m *= mix(0.8, 1.15, n2(reflect(look, wn).xz * 3.0));
+		c = mix(c, c * 0.45, shine);
+		em += m * fr * shine * (1.0 - smoothstep(0.25, 0.6, max(em.r, em.b)));
+	}
+	// baked-style ambient occlusion: dark where it meets the street, under every ledge, and up in the overhangs
+	float ao = mix(0.42, 1.0, smoothstep(-0.05, 0.95, rest.y * step(-0.01, rest.y) + (1.0 - step(-0.01, rest.y)) * 2.0));
+	ao *= mix(1.0, 0.5, smoothstep(0.15, 0.85, -wnor.y));
+	c *= ao;
 	// dirt rising from the street, soot where it has been hit
 	float dirt = smoothstep(0.9, 0.0, rest.y + 0.5 * n2(rest.xz * 2.0 + rest.y)) * step(-0.01, rest.y);
 	c *= 1.0 - dirt * 0.2;
@@ -160,4 +212,6 @@ void fragment() {
 	ROUGHNESS = mix(rough, 0.95, burnt);
 	METALLIC = metal * (1.0 - burnt);
 	SPECULAR = spec;
+	AO = ao;
+	AO_LIGHT_AFFECT = 0.25;
 }

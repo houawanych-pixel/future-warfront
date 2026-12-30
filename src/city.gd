@@ -11,6 +11,7 @@ var game: Node
 var structures: Array = []
 var props: Array = []          # {body, hp, kind, ...} things that blow up on their own
 var ground: ShaderMaterial
+var beam: ShaderMaterial
 var flags: Array = []
 var deck: Array = []           # things standing on the skyway; they drop when it goes
 var ash_img: Image
@@ -57,6 +58,7 @@ func box(at: Transform3D, size: Vector3, soft := false) -> StaticBody3D:
 	add_child(b)
 	b.global_transform = at
 	if not soft: game.nav.block_box(at, Vector2(size.x, size.z), 0.5)
+	if at.origin.y < 0.5: shade(at, Vector2(size.x, size.z), 1.9, 0.75)
 	return b
 
 static func T(x: float, z: float, deg := 0.0, y := 0.0) -> Transform3D:
@@ -78,6 +80,8 @@ func build(g: Node) -> void:
 	_places()
 	_streets()
 	_skyline()
+	shade(T(0, 0), Vector2(140, 11), 7.0, 0.55)
+	ash_tex.update(ash_img)
 
 func _ground() -> void:
 	ground = ShaderMaterial.new()
@@ -94,7 +98,7 @@ func _ground() -> void:
 	for f in Plan.FLAGS: fa.append(Vector2(f[2].x, f[2].z))
 	ground.set_shader_parameter("flag_at", fa)
 	ground.set_shader_parameter("half_map", Plan.HALF)
-	ash_img = Image.create(300, 472, false, Image.FORMAT_L8)
+	ash_img = Image.create(300, 472, false, Image.FORMAT_RG8)
 	ash_tex = ImageTexture.create_from_image(ash_img)
 	ground.set_shader_parameter("ash", ash_tex)
 	game.day.watch(ground)
@@ -121,8 +125,22 @@ func stain(at: Vector3, r: float, k: float) -> void:
 			if d < 1.0:
 				var v := ash_img.get_pixel(x, y).r
 				var w := maxf(v, k * (1.0 - d * d))
-				ash_img.set_pixel(x, y, Color(w, w, w))
+				ash_img.set_pixel(x, y, Color(w, ash_img.get_pixel(x, y).g, 0))
 	ash_tex.update(ash_img)
+
+# ambient occlusion baked once: how much sky each square metre of ground loses to the walls beside it
+func shade(t: Transform3D, size: Vector2, reach: float, k := 1.0, on := true) -> void:
+	var inv := t.affine_inverse()
+	var h := size * 0.5
+	var r := h.length() + reach
+	for y in range(maxi(0, int(t.origin.z + Plan.HALF.y - r)), mini(471, int(t.origin.z + Plan.HALF.y + r)) + 1):
+		for x in range(maxi(0, int(t.origin.x + Plan.HALF.x - r)), mini(299, int(t.origin.x + Plan.HALF.x + r)) + 1):
+			var q := inv * Vector3(x - Plan.HALF.x + 0.5, t.origin.y, y - Plan.HALF.y + 0.5)
+			var d := Vector2(maxf(absf(q.x) - h.x, 0.0), maxf(absf(q.z) - h.y, 0.0)).length()
+			if d < reach:
+				var c := ash_img.get_pixel(x, y)
+				var v := k * pow(1.0 - d / reach, 2.0)
+				ash_img.set_pixel(x, y, Color(c.r, maxf(c.g, v) if on else c.g * (d / reach), 0))
 
 func _buildings() -> void:
 	var scenes := {}
@@ -137,6 +155,7 @@ func _buildings() -> void:
 		s.raise(game, q[0], scenes[q[0]].instantiate(), _skins[(i * 5 + i / 9) % 9], k[0], k[1], Plan.S)
 		structures.append(s)
 		game.nav.block_box(s.transform, Vector2(s.size.x, s.size.z) * 0.94, 0.6, s)
+		shade(s.transform, Vector2(s.size.x, s.size.z), 5.5)
 
 func _skyway() -> void:
 	# an elevated road over the plaza, east to west. Every stretch between two legs can be shot down.
@@ -339,6 +358,12 @@ func _streets() -> void:
 	var lm := skin(2)
 	lm.set_shader_parameter("accent", Color(1.0, 0.86, 0.62))
 	many(load(C + "lamp.res"), lm, lamps, false, 170.0)
+	# light beams: a soft cone under every lamp, faint, stronger at night and in the haze
+	var beams := []
+	for t in lamps: beams.append(Transform3D(Basis(), t * Vector3(0.98, 3.02, 0)))
+	beam = ShaderMaterial.new()
+	beam.shader = preload("res://shaders/beam.gdshader")
+	many(_cone(6.6, 3.1), game.day.watch(beam), beams, false, 120.0)
 	var sig := []
 	for rx in Plan.ROAD_X:
 		for rz in Plan.ROAD_Z:
@@ -405,6 +430,18 @@ func _streets() -> void:
 			add_child(m)
 			m.position = Vector3(q[0] * s, q[1], q[2] * s)
 			m.rotation_degrees.y = q[3] + (0 if s > 0 else 180)
+
+func _cone(h: float, r: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 14:
+		var a := i * TAU / 14.0; var b := (i + 1) * TAU / 14.0
+		var p := [Vector3(cos(a) * 0.22, 0, sin(a) * 0.22), Vector3(cos(b) * 0.22, 0, sin(b) * 0.22), Vector3(cos(b) * r, -h, sin(b) * r), Vector3(cos(a) * r, -h, sin(a) * r)]
+		for j in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3(p[j].x, 0, p[j].z).normalized())
+			st.set_uv(Vector2(0, 0.0 if j < 2 else 1.0))
+			st.add_vertex(p[j])
+	return st.commit()
 
 func _on_deck(t: Transform3D, mesh: Mesh, mat: Material, sz: Vector3, k := 1.0) -> void:
 	var b := box(t, sz, true)

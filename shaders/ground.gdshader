@@ -3,7 +3,8 @@ shader_type spatial;
 // street lamps at night, and the ash and grit that falling buildings leave behind.
 uniform sampler2D dirt : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D grass : source_color, repeat_enable, filter_linear_mipmap;
-uniform sampler2D ash : filter_linear, repeat_disable, hint_default_black;
+uniform sampler2D ash : filter_linear, repeat_disable, hint_default_black;   // r: ash and grit, g: shade from what stands there
+global uniform vec4 sky_low_g : source_color;
 uniform vec2 rx[5];
 uniform vec2 rz[7];
 uniform vec4 park[8];      // x, z, half width, half depth
@@ -135,8 +136,16 @@ void fragment() {
 		vec2 cellq = vec2(abs(abs(sz) - wz - 0.2), abs(mod(p.x + 13.0, 26.0) - 13.0));
 		pool = exp(-dot(cellp, cellp) * 0.018) * step(bz, -6.0) + exp(-dot(cellq, cellq) * 0.018) * step(bx, -6.0);
 	}
+	float ao = 1.0 - 0.72 * smoothstep(0.0, 1.0, texture(ash, au).g);
+	c *= ao;
+	// thin worn sheen on the asphalt: the low sky smeared along the street
+	vec3 look = normalize(wp - CAMERA_POSITION_WORLD);
+	float fr = pow(1.0 - clamp(-look.y, 0.0, 1.0), 6.0);
+	vec3 sheen = sky_low_g.rgb * fr * on * (0.1 + 0.22 * wheel) * (1.0 - cover) * ao;
 	ALBEDO = c;
-	EMISSION = c * vec3(1.0, 0.86, 0.66) * pool * night * 1.5 + (vec3(0.08, 0.75, 1.0) * ring * 0.7 + fl * 0.8) * mix(0.55, 1.2, night) * (1.0 - cover * 0.8);
+	AO = ao;
+	AO_LIGHT_AFFECT = 0.2;
+	EMISSION = sheen + (c * 3.4 + 0.035) * vec3(1.0, 0.84, 0.6) * pool * night + (vec3(0.08, 0.75, 1.0) * ring * 0.7 + fl * 0.8) * mix(0.55, 1.2, night) * (1.0 - cover * 0.8);
 	ROUGHNESS = mix(0.95, 0.72, on);
 	SPECULAR = 0.3;
 }

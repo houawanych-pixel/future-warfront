@@ -1,6 +1,6 @@
 extends Node3D
 # Future Warfront: the match. Conquest rules: hold flags, bleed the other side's tickets.
-const VERSION := "v0.2.2"
+const VERSION := "v0.3"
 const TICKETS := 250
 var world := Node3D.new()
 var day := DayNight.new()
@@ -312,6 +312,7 @@ func _prop_hurt(p: Dictionary, dmg: float, team: int, who) -> void:
 func ash(at: Vector3, r: float, k: float) -> void: city.stain(at, r, k)
 
 func fell(s: Structure) -> void:
+	if s.kind != "span": city.shade(s.transform, Vector2(s.size.x, s.size.z), 5.5, 1.0, false)
 	if s.kind == "span":
 		for b in city.deck.duplicate():
 			if absf(b.global_position.x - s.global_position.x) < 10.5:

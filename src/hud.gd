@@ -96,7 +96,7 @@ func _press(i: int, at: Vector2) -> void:
 	if big:
 		_big_tap(at)
 		return
-	if at.distance_to(Vector2(102, 102)) < 96.0:
+	if at.x < 214.0 and at.y < 226.0:
 		_open(true)
 		return
 	for b in _btn:
@@ -258,7 +258,10 @@ func _map(at: Vector2) -> void:
 		var q: Vector2 = put.call(Plan.FLAGS[i][2])
 		_flag(c + q.limit_length(r - 4), i, 9)
 	draw_primitive(PackedVector2Array([c + Vector2(0, -8), c + Vector2(5.5, 6), c + Vector2(-5.5, 6)]), PackedColorArray([INK, INK, INK]), PackedVector2Array())
-	draw_arc(c, r, 0, TAU, 48, Color(1, 1, 1, 0.25), 1.5, true)
+	draw_arc(c, r, 0, TAU, 48, Color(1, 1, 1, 0.45), 2.0, true)
+	var tab := Rect2(c + Vector2(-46, r - 10), Vector2(92, 28))
+	draw_rect(tab, Color(0.95, 0.8, 0.25))
+	draw_string(F8, tab.position + Vector2(0, 21), "MAP" if touch else "MAP (M)", HORIZONTAL_ALIGNMENT_CENTER, 92, 18, Color(0.06, 0.07, 0.09))
 
 func _controls(mine: Color) -> void:
 	var s := _stick_at if _stick >= 0 else _home
