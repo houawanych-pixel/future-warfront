@@ -57,7 +57,7 @@ func box(at: Transform3D, size: Vector3, soft := false) -> StaticBody3D:
 	b.add_child(cs)
 	add_child(b)
 	b.global_transform = at
-	if not soft: game.nav.block_box(at, Vector2(size.x, size.z), 0.5)
+	if not soft: game.nav.block_box(at, Vector2(size.x, size.z), 0.5, b)
 	if at.origin.y < 0.5: shade(at, Vector2(size.x, size.z), 1.9, 0.75)
 	return b
 
@@ -425,7 +425,16 @@ func _streets() -> void:
 		mi.scale = Vector3.ONE * 1.6
 		mi.visibility_range_end = 190.0
 		b.add_child(mi)
-		props.append({"body": b, "hp": [110.0, 170.0, 150.0][c[0] - 1], "r": [6.0, 7.5, 11.0][c[0] - 1], "dmg": [110.0, 130.0, 190.0][c[0] - 1], "mesh": mi})
+		var pr := {"body": b, "hp": [110.0, 170.0, 150.0][c[0] - 1], "r": [6.0, 7.5, 11.0][c[0] - 1], "dmg": [110.0, 130.0, 190.0][c[0] - 1], "mesh": mi}
+		props.append(pr)
+		# parked, it is only scenery; it turns into a real vehicle when you get in
+		game.uses.append({"who": b, "r": size[c[0] - 1].x * 0.5 + 2.2, "at": func(): return b.global_position + Vector3.UP, "say": func(): return "DRIVE", "ok": func(): return pr.hp > 0.0, "go": func(p):
+			props.erase(pr)
+			game.nav.clear_block(b)
+			game.uses = game.uses.filter(func(u): return u.who != b)
+			var v := Vehicle.put(game, "car%d" % c[0], b.global_transform * Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3.ZERO), -1, mi.material_override, mi)
+			b.queue_free()
+			v.enter(p)})
 	# barriers: road blocks, corners of cover, the plaza
 	var bars := []
 	for q in [[-6, -186, 90], [-2.6, -186, 84], [3.4, -183, 95], [6.8, -183, 90], [-6, -130, 88], [5, -120, 96], [-3, -70, 90], [0.4, -69.6, 84], [6, -55, 92], [-6.4, -31, 86], [-3, -31.6, 94], [5.5, -29, 90],

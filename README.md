@@ -13,8 +13,12 @@ A near-future conquest shooter for phones and computers, made in Godot 4.3. Play
 - `src/hud.gd`, `src/bridge.gd`: screen and thumb controls, link to Aurora, and lighter drawing on slow phones.
 - `web/`: the page and Aurora's guide. `bash web/publish.sh <gametapgo folder>` exports the game and puts it there.
 
+- `src/vehicle.gd`, `src/shapes.gd`: everything you can drive, ride or fly, and the placeholder bike, glider and walker shapes. Put a finished model in at `Vehicle._look`.
+- `src/interior.gd`, `src/rooms.gd`: buildings with an inside, their doors, glass and lift, and the floors behind broken shells.
+- `src/grapple.gd`: the hook. `tools/sfx.py` makes the glass, door, engine, hook and sniper sounds.
+
 ## Check it
-`godot --path . -- --test=war --out=/tmp/shots` plays a battle and takes pictures. Other tests: `look`, `boom`, `bots`, `cover`.
+`godot --path . -- --test=war --out=/tmp/shots` plays a battle and takes pictures. Other tests: `look`, `boom`, `bots`, `cover`, `rooms`, `shell`, `garage`, `drive`.
 
 ## Next
-Six-legged walkers, mechs, bikes and hover gliders to ride; inside the buildings; sniper rifle, binoculars and weapon selection; team colors.
+Sniper rifle, binoculars and weapon selection; team colors.

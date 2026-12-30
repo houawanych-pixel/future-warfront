@@ -1,6 +1,6 @@
 extends Node3D
 # Future Warfront: the match. Conquest rules: hold flags, bleed the other side's tickets.
-const VERSION := "v0.4"
+const VERSION := "v0.5"
 const TICKETS := 250
 var world := Node3D.new()
 var day := DayNight.new()
@@ -29,6 +29,7 @@ var _grid := {}
 var _tick := 0.0
 var _music := AudioStreamPlayer.new()
 var opts := {}
+var vehicles: Array = []
 var uses: Array = []           # things you can open, ride or call: {who, at, r, say, go, ok}
 var use = null                 # the one in front of you now
 
@@ -57,6 +58,7 @@ func _ready() -> void:
 	add_child(_music)
 	_music.volume_db = -14.0
 	_flags_paint()
+	_garage()
 	Interior.warm(self)
 	var br: Node = load("res://src/bridge.gd").new()
 	br.game = self
@@ -80,6 +82,14 @@ func start(team: int) -> void:
 	_music.stream = fx.snd("GMS_MUSIC_city")
 	_music.finished.connect(_music.play)
 	if _music.stream != null: _music.play()
+
+# what stands ready: each base has a walker, a mech, a fighter, two bikes and two gliders; a few more wait in the city
+func _garage() -> void:
+	for t in 2:
+		var turn := Transform3D(Basis(Vector3.UP, PI * t), Vector3.ZERO)
+		for q in [["bike", 7.0, -205.0], ["bike", 9.5, -205.0], ["board", -7.0, -205.0], ["board", -11.0, -205.0], ["walker", 25.0, -227.0], ["jet", 26.0, -210.0], ["mech", -30.0, -208.0],
+			["bike", -82.0, -83.0], ["board", 30.0, -21.0], ["bike", 80.0, -24.0]]:
+			Vehicle.put(self, q[0], turn * City.T(q[1], q[2], 180), t)
 
 func team_skin(t: int) -> ShaderMaterial:
 	if _team_skins.is_empty():
@@ -122,6 +132,9 @@ func _physics_process(dt: float) -> void:
 func _find_use() -> void:
 	use = null
 	if not player.up or not live: return
+	if player.ride != null:
+		use = {"who": player, "say": func(): return "EXIT", "go": func(_p): if player.ride != null: player.ride.leave()}
+		return
 	var best := INF
 	var me := player.chest()
 	var f := -player.cam.global_transform.basis.z
@@ -133,7 +146,9 @@ func _find_use() -> void:
 		if s < best: best = s; use = u
 
 func do_use() -> void:
-	if use != null and is_instance_valid(use.who): use.go.call(player)
+	if use != null and is_instance_valid(use.who):
+		use.go.call(player)
+		_find_use()
 
 func near_units(u: Unit) -> Array:
 	return _grid.get(Vector2i(int(floor(u.global_position.x / 3.0)), int(floor(u.global_position.z / 3.0))), []).filter(func(q): return q != u)
@@ -231,17 +246,18 @@ func wall_by(p: Vector3):       # the building someone is using for cover
 		if not s.dead and s.hp < 5000.0 and s.kind != "span" and s.gap(p) < 9.0: return s
 	return null
 
-func enemy_under(from: Vector3, dir: Vector3, team: int, far: float) -> bool:
+func enemy_under(from: Vector3, dir: Vector3, team: int, far: float, spare := 0.12) -> bool:
 	for u in units:
 		if u.up and u.team != team:
-			var d: float = u.struck(from, dir, far, 0.12)
+			var d: float = u.struck(from, dir, far, spare)
 			if d >= 0.0 and sees(from, from + dir * maxf(0.0, d - 0.5)): return true
 	return false
 
-func shoot(from: Vector3, dir: Vector3, muzzle: Vector3, team: int, who, dmg: float) -> void:
+func shoot(from: Vector3, dir: Vector3, muzzle: Vector3, team: int, who, dmg: float, not_me = null) -> void:
 	var far := 260.0
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir * far, 13)
-	if who is CollisionObject3D: q.exclude = [who.get_rid()]
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * far, 29)
+	var mine = not_me if not_me != null else who
+	if mine is CollisionObject3D: q.exclude = [mine.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	for i in 4:                       # windows break and the shot carries on
 		if hit.is_empty() or not hit.collider.has_meta("glass"): break
@@ -262,21 +278,24 @@ func shoot(from: Vector3, dir: Vector3, muzzle: Vector3, team: int, who, dmg: fl
 		if who == player: player.hit_mark = 1.0
 	elif not hit.is_empty():
 		fx.hit(end, hit.normal)
+		if hit.collider is Vehicle:
+			hit.collider.hurt(dmg, from, who)
+			if who == player: player.hit_mark = 1.0
 		for p in city.props:
 			if p.body == hit.collider: _prop_hurt(p, dmg, team, who)
 
-func fire_rocket(from: Vector3, dir: Vector3, team: int, who) -> void:
+func fire_rocket(from: Vector3, dir: Vector3, team: int, who, speed := 78.0, r := 6.0, dmg := 120.0, wall := 380.0, drop := 2.0) -> void:
 	fx.sound("missile_launch", from, 0.0, 1.0, 24.0)
 	fx.flash(from, 1.6, Color(1.0, 0.8, 0.5))
-	_rockets.append({"p": from, "v": dir * 78.0, "t": 0.0, "team": team, "who": who, "last": from})
+	_rockets.append({"p": from, "v": dir * speed, "r": r, "dmg": dmg, "wall": wall, "drop": drop, "t": 0.0, "team": team, "who": who, "last": from})
 
 func _fly(dt: float) -> void:
 	for i in range(_rockets.size() - 1, -1, -1):
 		var r: Dictionary = _rockets[i]
 		r.t += dt
-		r.v.y -= 2.0 * dt
+		r.v.y -= r.drop * dt
 		var to: Vector3 = r.p + r.v * dt
-		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(r.p, to, 13))
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(r.p, to, 29, [r.who.ride.get_rid()] if r.who == player and player.ride != null else []))
 		if not hit.is_empty() and hit.collider.has_meta("glass"):
 			hit.collider.get_meta("glass").smash(hit.shape)
 			hit = {}
@@ -287,7 +306,7 @@ func _fly(dt: float) -> void:
 		if bang:
 			var at: Vector3 = to if hit.is_empty() else hit.position + hit.normal * 0.3
 			_rockets.remove_at(i)
-			blast(at, 6.0, 120.0, 380.0, r.team, r.who)
+			blast(at, r.r, r.dmg, r.wall, r.team, r.who)
 			continue
 		r.p = to
 		if r.last.distance_to(to) > 3.0:
@@ -303,7 +322,11 @@ func blast(at: Vector3, r: float, dmg: float, wall: float, team: int, who) -> vo
 			if d < r:
 				u.hurt(dmg * (1.15 - d / r), at, who, true)
 				if who == player: player.hit_mark = 1.0
-	if player.up:
+	for v in vehicles.duplicate():
+		if v.up:
+			var d: float = maxf(0.0, v.chest().distance_to(at) - v.K.hull.x * 0.5)
+			if d < r and not (v.driver != null and v.driver.team == team and who != v.driver): v.hurt(dmg * 1.6 * (1.1 - d / r), at, who, true)
+	if player.up and player.ride == null:
 		var d := player.chest().distance_to(at)
 		if d < r and (player.team != team or who == player): player.hurt(dmg * (1.0 - d / r) * 0.75, at, who, true)
 	for s in city.structures.duplicate():

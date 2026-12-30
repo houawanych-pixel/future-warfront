@@ -26,8 +26,9 @@ func block_box(t: Transform3D, size: Vector2, pad: float, who = null) -> void:
 			var p := a.get_point_position(Vector2i(x, y))
 			var q := inv * Vector3(p.x, t.origin.y, p.y)
 			if absf(q.x) < h.x and absf(q.z) < h.y:
+				var was := a.is_point_solid(Vector2i(x, y))
 				a.set_point_solid(Vector2i(x, y))
-				if who != null:
+				if who != null and not was:
 					if not _owner.has(who): _owner[who] = []
 					_owner[who].append(Vector2i(x, y))
 

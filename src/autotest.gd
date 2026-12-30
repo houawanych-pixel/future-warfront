@@ -242,3 +242,66 @@ func shell() -> void:
 		cam(s.global_position + Vector3(-13, 9, 24), s.global_position + Vector3(0, 6, 0), 75); await wait(0.1); await snap("shell_%s0" % q[0])
 		for r in s._parts: r.n.visible = false
 		await snap("shell_%s1" % q[0])
+func garage() -> void:
+	game.hud.visible = false; game.player.gun.visible = false
+	game.day.hour = 10.0; game.day.speed = 0.0
+	var mine: Array = game.vehicles.filter(func(v): return v.team == 0 and v.global_position.z < -195.0)
+	for k in ["bike", "board", "walker", "mech", "jet"]:
+		var v: Vehicle = mine.filter(func(q): return q.kind == k)[0]
+		v.global_position = Vector3(0, 0.0, 26); v.rotation.y = 0.0
+		await wait(0.6)
+		if k == "walker": for l in v._legs: l.start()
+		var r: float = v.K.cam[0] * 0.75
+		cam(Vector3(-r * 0.75, r * 0.45 + 0.6, 26 - r * 0.8), Vector3(0, v.K.clear + v.K.hull.y * 0.4, 26), 55); await wait(0.1); await snap("garage_%s0" % k)
+		cam(Vector3(r * 0.75, r * 0.45 + 0.6, 26 + r * 0.8), Vector3(0, v.K.clear + v.K.hull.y * 0.4, 26), 55); await snap("garage_%s1" % k)
+		v.global_position = Vector3(500, 0, 0)
+func drive() -> void:
+	game.opts["touch"] = "1"
+	game.start(0)
+	game.day.hour = 10.0; game.day.speed = 0.0
+	for u in game.units: u.set_physics_process(false); u.global_position = Vector3(140, 0, 200)
+	var p: Player = game.player
+	p.auto = false
+	var go := func(k: String, at: Vector3, yaw: float) -> Vehicle:
+		var v: Vehicle = game.vehicles.filter(func(q): return q.kind == k and q.team == 0 and q.up)[0]
+		v.global_position = at; v.rotation.y = yaw
+		p.global_position = at + Vector3(3.4, 0.1, 0); p.velocity = Vector3.ZERO
+		await wait(0.3)
+		print(k, " prompt ", game.use.say.call() if game.use != null else "none")
+		v.enter(p); p.rotation.y = yaw; p.want_move = Vector2.ZERO
+		for l in v._legs: l.start()
+		await wait(0.3)
+		return v
+	# a parked street car
+	var pr: Dictionary = game.city.props.filter(func(q): return q.has("mesh") and q.body.global_position.distance_to(Vector3(4.8, 0, -80)) < 1.5)[0]
+	p.global_position = pr.body.global_position + Vector3(2.6, 0.1, 0); await wait(0.3)
+	print("street car prompt ", game.use.say.call() if game.use != null else "none")
+	game.do_use(); await wait(0.2)
+	var c: Vehicle = p.ride
+	var a := c.global_position
+	p.want_move = Vector2(0, -1); await wait(2.5); await snap("drive_0car"); print("car went ", a.distance_to(c.global_position), " m, speed ", c.sp, " y ", c.global_position.y)
+	p.want_move = Vector2(1, -1); await wait(1.0); await snap("drive_1turn"); p.want_move = Vector2(0, 1); await wait(1.5); print("after brake ", c.sp)
+	p.want_move = Vector2.ZERO; await wait(1.5); game.do_use(); await wait(0.3); print("out at ", p.global_position, " riding ", p.ride, " says ", game.use.say.call() if game.use != null else "none")
+	var v: Vehicle = await go.call("bike", Vector3(-2, 0, -110), PI)
+	p.want_move = Vector2(0, -1); await wait(1.6); await snap("drive_2bike"); p.want_move = Vector2(-0.6, -1); await wait(0.5); await snap("drive_3lean"); print("bike speed ", v.sp); v.leave()
+	v = await go.call("board", Vector3(0, 0.5, 40), 0.0)
+	p.want_move = Vector2(0, -1); p.pitch = 0.45; await wait(1.8); p.pitch = 0.0; await wait(0.6); await snap("drive_4board"); print("board height ", v.global_position.y)
+	p.weapon = 1; p.pitch = -0.4; p.want_fire = true; await wait(0.2); p.want_fire = false; p.weapon = 0; p.want_move = Vector2.ZERO; await wait(0.7); await snap("drive_5bomb"); v.leave(); await wait(2.5); print("jumped off, now at ", p.global_position.y)
+	v = await go.call("walker", Vector3(0, 0, 60), 0.0)
+	p.want_move = Vector2(0, -1); await wait(2.2); await snap("drive_6walker"); print("walker moved to ", v.global_position, " feet ", v._legs.map(func(l): return snappedf(l.foot.y, 0.1)))
+	p.want_move = Vector2.ZERO; var e = game.units.filter(func(u): return u.team == 1 and u.kind == "robot")[0]
+	e.global_position = v.global_position + Vector3(4, 0, -26); p.rotation.y = -0.15; p.pitch = -0.12; await wait(1.2); print("on target ", p.on_target); p.auto = true
+	for k in 12:
+		var d: Vector3 = e.chest() - p.cam.global_position; p.rotation.y = atan2(-d.x, -d.z); p.pitch = asin(d.normalized().y); await wait(0.05)
+	await snap("drive_7guns"); await wait(1.0); print("robot health ", e.hp); p.auto = false
+	p.rotation.y = 0.35; p.pitch = 0.0; await wait(1.0); v.second(); await wait(0.45); await snap("drive_8cannon"); v.leave()
+	v = await go.call("mech", Vector3(0, 0, 90), 0.0)
+	p.want_move = Vector2(0, -1); await wait(1.6); await snap("drive_9mech"); p.want_jump = true; await wait(1.0); print("mech height ", v.global_position.y); v.second(); await wait(0.6); await snap("drive_91salvo"); p.want_jump = false; p.want_move = Vector2.ZERO; await wait(2.0); print("mech landed ", v.global_position.y); v.leave()
+	v = await go.call("jet", Vector3(0, 0, -200), PI)
+	p.want_jump = true; p.want_move = Vector2(0, -1); await wait(1.4); p.want_jump = false; p.pitch = 0.18; await wait(1.6); await snap("drive_92jet"); print("jet at ", v.global_position, " speed ", v.sp)
+	p.pitch = -0.1; p.rotation.y += 1.0; await wait(0.6); await snap("drive_93bank"); v.second(); await wait(2.0); print("jet at ", v.global_position)
+	v.leave(); await wait(1.0); print("bailed out at ", p.global_position)
+	var t: Vehicle = game.vehicles.filter(func(q): return q.kind == "walker" and q.up)[0]
+	cam(t.global_position + Vector3(12, 5, 12), t.global_position + Vector3(0, 2, 0)); game.hud.visible = false
+	for k in 9: t.hurt(300, Vector3.ZERO, null, true)
+	await wait(0.4); await snap("drive_94boom"); await wait(4.0); await snap("drive_95wreck"); print("walker up ", t.up)

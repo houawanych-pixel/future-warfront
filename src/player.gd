@@ -36,10 +36,14 @@ var _hiss := 0.0
 var hit_mark := 0.0
 var speed_k := 1.0
 var hook := Grapple.new()
+var ride: Vehicle = null
+var aim_at := Vector3.ZERO     # the spot in the world under the crosshair, while riding
+var _cs: CollisionShape3D
+var _turned := 0.0
 
 func _ready() -> void:
 	collision_layer = 2
-	collision_mask = 1 | 8            # walls, and window glass until it's broken
+	collision_mask = 1 | 8 | 16            # walls, and window glass until it's broken
 	hook.me = self
 	add_child(hook)
 	floor_max_angle = deg_to_rad(52)
@@ -50,6 +54,7 @@ func _ready() -> void:
 	cs.shape = c
 	cs.position.y = 0.9
 	add_child(cs)
+	_cs = cs
 	add_child(cam)
 	cam.position.y = 1.66
 	cam.fov = 72.0
@@ -74,11 +79,66 @@ func swap(i: int) -> void:
 	for j in guns.size(): guns[j].visible = j == i
 	_kick = 1.4
 
-func chest() -> Vector3: return global_position + Vector3.UP * 1.2
+# --- riding: the camera moves out behind the machine and your view aims its guns
+func board(v: Vehicle) -> void:
+	_cs.disabled = true
+	aiming = false
+	weapon = 0
+	cam.top_level = true
+	if v.K.way != "legs": rotation.y = v.rotation.y
+	pitch = -0.08
+	velocity = Vector3.ZERO
+	if hook.state > 0: hook.drop()
+
+func unboard(at: Vector3, v: Vector3) -> void:
+	global_position = at
+	velocity = v * 0.6
+	_cs.disabled = false
+	cam.top_level = false
+	cam.transform = Transform3D(Basis(), Vector3(0, 1.66, 0))
+	swap(0)
+
+func _ride(dt: float) -> void:
+	hit_mark = maxf(0.0, hit_mark - dt * 4.0)
+	if game.now - last_hit > 5.0: hp = minf(100.0, hp + dt * 14.0)
+	global_position = ride.global_position
+	velocity = ride.velocity
+	_turned += dt
+	# on wheels the view swings back behind you when you leave it alone
+	if ride.K.way == "wheel" and _turned > 0.9 and absf(ride.sp) > 3.0 and not on_target:
+		rotation.y = lerp_angle(rotation.y, ride.rotation.y, 1.0 - exp(-2.6 * dt))
+		pitch = lerpf(pitch, -0.1, 1.0 - exp(-1.5 * dt))
+	var b := Basis(Vector3.UP, rotation.y) * Basis(Vector3.RIGHT, pitch)
+	var far: float = ride.K.cam[0] * (0.62 if aiming else 1.0)
+	var pivot: Vector3 = ride.global_position + Vector3.UP * (ride.K.cam[1] + 0.4) + b.x * (2.4 if ride.kind == "mech" else 0.0)     # over the mech's shoulder
+	var to := pivot + b.z * far
+	var space := get_world_3d().direct_space_state
+	var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(pivot, to, 1))
+	if not h.is_empty(): to = h.position + (pivot - to).normalized() * 0.4
+	to.y = maxf(to.y, 0.5)
+	var s: float = game.fx.shake
+	cam.global_transform = Transform3D(b * Basis.from_euler(Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * s * 0.03), to)
+	cam.fov = lerpf(cam.fov, 48.0 if aiming else 72.0 + 12.0 * clampf(absf(ride.sp) / ride.K.top, 0.0, 1.0), 1.0 - exp(-6.0 * dt))
+	var f := -b.z
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(to + f * far, to + f * 300.0, 1 | 16, [ride.get_rid()]))
+	aim_at = to + f * 300.0 if hit.is_empty() else hit.position
+	for u in game.units:
+		if u.up and u.team != team:
+			var d: float = u.struck(to, f, to.distance_to(aim_at), 0.25)
+			if d > far: aim_at = to + f * d
+	_seek -= dt
+	if _seek <= 0.0:
+		_seek = 0.06
+		on_target = game.enemy_under(to + f * far, f, team, 130.0, 0.35)
+
+func chest() -> Vector3:
+	return ride.chest() if ride != null else global_position + Vector3.UP * 1.2
+func _chest() -> Vector3: return global_position + Vector3.UP * 1.2
 func eye() -> Vector3: return cam.global_position
 
 func look(d: Vector2) -> void:
 	var k := 0.5 if aiming else 1.0
+	_turned = 0.0
 	rotation.y -= d.x * k
 	pitch = clampf(pitch - d.y * k, -1.45, 1.45)
 
@@ -95,17 +155,25 @@ func spawn(at: Vector3) -> void:
 
 func hurt(d: float, from: Vector3, who = null, _blast := false) -> void:
 	if not up: return
+	if ride != null and ride.up:
+		ride.hurt(d * 0.75, from, who, _blast)
+		if not up or ride == null: return
+		d *= 0.3 if ride.K.get("open", false) else 0.0
 	hp -= d
 	last_hit = game.now
 	hurt_from = from
 	game.fx.shake = maxf(game.fx.shake, 0.18)
 	if hp <= 0.0:
+		if ride != null: ride.leave()
 		up = false
 		_down = 0.0
 		gun.visible = false
 		game.killed(self, who)
 
 func _physics_process(dt: float) -> void:
+	if ride != null:
+		_ride(dt)
+		return
 	if not up:
 		_down += dt
 		cam.position.y = lerpf(cam.position.y, 0.35, 1.0 - exp(-4.0 * dt))

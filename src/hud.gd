@@ -34,6 +34,10 @@ func _layout() -> void:
 		_btn[ring[i]] = [f + Vector2(cos(a), sin(a)) * 172.0, 45.0]
 	_home = Vector2(168, size.y - 168)
 	_btn["hook"] = [f + Vector2(cos(deg_to_rad(219)), sin(deg_to_rad(219))) * 288.0, 45.0]
+	if game.player.ride != null:
+		for b in ["hook", "reload"]: _btn.erase(b)
+		if not game.player.ride.K.has("b"): _btn.erase("swap")
+		if not game.player.ride.kind in ["board", "mech", "jet"]: _btn.erase("jump")
 	if game.use != null: _btn["use"] = [Vector2(size.x * 0.5 + 190, size.y * 0.5 + 96), 54.0]
 	_btn["fire2"] = [_home + Vector2(0, -164), 45.0]
 
@@ -76,8 +80,10 @@ func _input(e: InputEvent) -> void:
 		game.player.look(e.relative * 0.0024)
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
-			KEY_1: game.player.swap(0)
-			KEY_2: game.player.swap(1)
+			KEY_1: if game.player.ride == null: game.player.swap(0)
+			KEY_2:
+				if game.player.ride != null: game.player.ride.second()
+				else: game.player.swap(1)
 			KEY_E: game.do_use()
 			KEY_Q: game.player.hook.fire()
 			KEY_R: _reload()
@@ -107,7 +113,9 @@ func _press(i: int, at: Vector2) -> void:
 		if at.distance_to(_btn[b][0]) < _btn[b][1] * 1.08:
 			_held[i] = b
 			match b:
-				"swap": game.player.swap(1 - game.player.weapon)
+				"swap":
+					if game.player.ride != null: game.player.ride.second()
+					else: game.player.swap(1 - game.player.weapon)
 				"aim": game.player.aiming = not game.player.aiming
 				"reload": _reload()
 				"hook": game.player.hook.fire()
@@ -172,15 +180,23 @@ func _draw() -> void:
 		draw_circle(c, 1.8, ink)
 		if p.hit_mark > 0.0:
 			for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(c + d * 8, c + d * 16, Color(1, 1, 1, p.hit_mark), 2.5)
+		if p.ride != null:             # the machine's strength, its name and its big weapon
+			var r: Vehicle = p.ride
+			var w := Vector2(c.x - 170, size.y - 78)
+			txt(F8, w + Vector2(0, -8), r.K.name, 22, INK)
+			txt(F6, w + Vector2(160, -8), "%d km/h" % (absf(r.sp) * 3.6), 16, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+			draw_rect(Rect2(w, Vector2(160, 14)), PLATE)
+			draw_rect(Rect2(w, Vector2(160 * clampf(r.hp / r.K.hp, 0, 1), 14)), mine if r.hp > r.K.hp * 0.35 else Color(1, 0.35, 0.2))
+			if r.K.has("b"): txt(F8, Vector2(c.x + 60, size.y - 24), (r.K.b[0] as String).to_upper() + (" READY" if r.lit <= 0.0 else "  %.1f" % r.lit), 22, INK if r.lit <= 0.0 else DIM)
 		var b := Vector2(c.x - 170, size.y - 34)
 		draw_rect(Rect2(b, Vector2(160, 9)), PLATE)
 		draw_rect(Rect2(b, Vector2(160 * p.hp / 100.0, 9)), INK if p.hp > 35 else Color(1, 0.35, 0.2))
 		draw_rect(Rect2(b + Vector2(0, 14), Vector2(160, 4)), PLATE)
 		draw_rect(Rect2(b + Vector2(0, 14), Vector2(160 * p.fuel, 4)), mine)
 		txt(F6, b + Vector2(0, -6), "%d" % ceili(p.hp), 20, INK)
-		txt(F8, Vector2(c.x + 60, size.y - 20), "RELOADING" if p.reload > 0 else "%d" % p.ammo[p.weapon], 34 if p.reload <= 0 else 20, INK)
-		if p.reload <= 0: txt(F6, Vector2(c.x + 112, size.y - 20), "/ %d" % p.spare[p.weapon], 18, DIM)
-		txt(F6, Vector2(c.x + 60, size.y - 54), ["RIFLE", "ROCKET"][p.weapon], 14, DIM)
+		if p.ride == null: txt(F8, Vector2(c.x + 60, size.y - 20), "RELOADING" if p.reload > 0 else "%d" % p.ammo[p.weapon], 34 if p.reload <= 0 else 20, INK)
+		if p.reload <= 0 and p.ride == null: txt(F6, Vector2(c.x + 112, size.y - 20), "/ %d" % p.spare[p.weapon], 18, DIM)
+		if p.ride == null: txt(F6, Vector2(c.x + 60, size.y - 54), ["RIFLE", "ROCKET"][p.weapon], 14, DIM)
 	else:
 		txt(F8, c + Vector2(0, -10), "YOU'RE DOWN", 44, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		txt(F6, c + Vector2(0, 24), "Back in %d" % ceili(5.0 - p._down), 20, DIM, HORIZONTAL_ALIGNMENT_CENTER)
@@ -191,7 +207,7 @@ func _draw() -> void:
 	if touch or game.opts.has("touch"): _controls(mine)
 	elif game.use != null: txt(F8, Vector2(c.x, c.y + 110), "E   " + game.use.say.call(), 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
 
-func p_gun() -> void: game.player.gun.visible = game.live and game.player.up
+func p_gun() -> void: game.player.gun.visible = game.live and game.player.up and game.player.ride == null
 
 func _top(c: Vector2) -> void:
 	var t: Array = game.tickets
@@ -261,6 +277,10 @@ func _map(at: Vector2) -> void:
 		if u.team != p.team and game.now - u.shot_at > 1.5: continue
 		var q: Vector2 = put.call(u.global_position)
 		if q.length() < r - 4: draw_circle(c + q, 2.8, game.colors[u.team][1])
+	for v in game.vehicles:       # machines you can take
+		if not v.up or v.driver != null or v.team < 0: continue
+		var q: Vector2 = put.call(v.global_position)
+		if q.length() < r - 6: draw_rect(Rect2(c + q - Vector2(3.5, 3.5), Vector2(7, 7)), Color(1.0, 0.85, 0.25))
 	for i in 5:
 		var q: Vector2 = put.call(Plan.FLAGS[i][2])
 		_flag(c + q.limit_length(r - 4), i, 9)
@@ -283,9 +303,9 @@ func _controls(mine: Color) -> void:
 		draw_arc(q[0], q[1], 0, TAU, 40, Color(1, 1, 1, 0.55 if big_one else 0.32), 3 if big_one else 2, true)
 		_icon(b, q[0] + Vector2(0, 0 if big_one or b == "fire2" else -7), 1.5 if big_one else 1.0)
 		if not b in ["fire", "fire2"]:
-			var label: String = {"jump": "JUMP", "aim": "AIM", "swap": ["ROCKET", "RIFLE"][game.player.weapon], "reload": "RELOAD", "auto": "AUTO", "hook": "HOOK", "use": game.use.say.call() if game.use != null else ""}[b]
+			var label: String = {"jump": "JUMP" if game.player.ride == null else "UP", "aim": "AIM", "swap": ["ROCKET", "RIFLE"][game.player.weapon] if game.player.ride == null else (game.player.ride.K.get("b", [""])[0] as String).to_upper(), "reload": "RELOAD", "auto": "AUTO", "hook": "HOOK", "use": game.use.say.call() if game.use != null else ""}[b]
 			txt(F6, q[0] + Vector2(0, 28), label, 13 if b != "use" else 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	draw_arc(_btn.jump[0], _btn.jump[1] - 4, -PI * 0.5, -PI * 0.5 + TAU * game.player.fuel, 30, mine, 3, true)
+	if _btn.has("jump"): draw_arc(_btn.jump[0], _btn.jump[1] - 4, -PI * 0.5, -PI * 0.5 + TAU * (game.player.fuel if game.player.ride == null else game.player.ride.fuel), 30, mine, 3, true)
 
 func _icon(b: String, c: Vector2, k: float) -> void:
 	match b:
@@ -394,6 +414,10 @@ func _big_map() -> void:
 		draw_arc(at, 17.0 * k, 0, TAU, 36, Color(1, 1, 1, 0.35), 1.5, true)
 		_flag(at, i, 18)
 		txt(F6, at + Vector2(0, 38), Plan.FLAGS[i][1], 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	for v in game.vehicles:
+		if v.up and v.driver == null and v.team >= 0:
+			var at := _put(v.global_position)
+			draw_rect(Rect2(at - Vector2(5, 5), Vector2(10, 10)), Color(1.0, 0.85, 0.25))
 	if mark != null:
 		var at := _put(mark)
 		draw_line(_put(p.global_position), at, Color(1.0, 0.85, 0.25, 0.5), 2.0, true)
@@ -406,6 +430,7 @@ func _big_map() -> void:
 	draw_primitive(PackedVector2Array([me + d * 17, me - d * 10 + side * 11, me - d * 10 - side * 11]), PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE]), PackedVector2Array())
 	txt(F8, Vector2(30, 46), where(), 28, INK)
 	txt(F6, Vector2(30, 72), "Tap the map to mark a place" if mark == null else "%d m to your mark" % p.global_position.distance_to(mark), 16, DIM)
+	txt(F6, Vector2(size.x - 130, 72), "Yellow squares: vehicles", 16, Color(1.0, 0.85, 0.25), HORIZONTAL_ALIGNMENT_RIGHT)
 	var x := Vector2(size.x - 60, 150)
 	draw_circle(x, 30, Color(1, 1, 1, 0.14))
 	for e in [Vector2(1, 1), Vector2(1, -1)]: draw_line(x - e * 11, x + e * 11, INK, 4, true)
