@@ -648,12 +648,14 @@ func close() -> void:          # the new machines up close, both colours
 			v.leave(); v.global_position = Vector3(500 + t * 40, 0, 0)
 
 func stage() -> void:          # --map=foundry or lab or mesa: walk round it, then let the bots play
-	var m: String = {"foundry": "bomb", "lab": "hostage"}.get(Plan.level, "conquest")
+	var m: String = {"foundry": "bomb", "lab": "hostage", "carriers": game.opts.get("m", "bomb")}.get(Plan.level, "conquest")
 	game.day.speed = 0.0; game.day.hour = 10.0; game.day.apply()
 	game.hud.visible = false; game.player.gun.visible = false
 	await wait(0.2)
 	var spots := []
-	if m == "bomb":
+	if Plan.level == "carriers":
+		spots = [[Vector3(-60, 60, -30), Vector3(10, 8, -150)], [Vector3(-56, 22, -122), Vector3(-56, 9, -141)], [Vector3(122, 14, -96), Vector3(40, 10, -146)], [Vector3(-52, 0, -100), Vector3(-90, 9, -128)], [Vector3(-70, 0, 40), Vector3(-70, 5, -120)], [Vector3(0, 0, -50), Vector3(0, 8, -140)], [Vector3(-20, 11, -140), Vector3(-56, 11, -141)], [Vector3(30, 11, -128), Vector3(-30, 14, -158)], [Vector3(-34, 0, -112), Vector3(-30, 4, -145)], [Vector3(70, 0, -56), Vector3(66, 2, 40)], [Vector3(35, 0, -26), Vector3(35, 2, -60)]]
+	elif m == "bomb":
 		var a: Vector3 = Rounds.SITES[0]; var b: Vector3 = Rounds.SITES[1]
 		spots = [[Vector3(-70, 80, 0), Vector3(0, 0, 0)], [Stage.pos(21, 17), Stage.pos(12, 17)], [Stage.pos(9, 11), Stage.pos(17, 12)], [Stage.pos(6, 25), a], [Stage.pos(6, 5), b], [Stage.pos(14, 10), Stage.pos(13, 18)], [Stage.pos(11, 4), Stage.pos(19, 5)], [Stage.pos(5, 14), Stage.pos(12, 15)]]
 	elif m == "hostage": spots = [[Vector3(-60, 80, 0), Vector3(0, 0, 0)], [Stage.pos(20, 6), Stage.pos(16, 14)], [Stage.pos(8, 3), Stage.pos(8, 22)], [Stage.pos(5, 1), Stage.pos(2, 6)], [Stage.pos(13, 9), Stage.pos(13, 14)], [Stage.pos(12, 19), Stage.pos(14, 26)], [Stage.pos(9, 14), Stage.pos(3, 14)], [Stage.pos(15, 8), Stage.pos(9, 9)]]
@@ -669,10 +671,35 @@ func stage() -> void:          # --map=foundry or lab or mesa: walk round it, th
 	game.hud._open(true); await wait(0.1); await snap("stage_%s9" % Plan.level); game.hud._open(false)
 	if game.opts.has("quick"): return
 	if m == "conquest": await wait(60.0); print("flags ", game.owner_of, " tickets ", game.tickets); return
-	for k in 240:
+	for k in 300:
 		await wait(2.0)
+		if game.opts.has("tell") and k % 6 == 0: print(k, " ", game.units.filter(func(u): return u.up).map(func(u): return "%s%d,%d,%d" % ["BR"[u.team], u.global_position.x, u.global_position.y, u.global_position.z]))
 		if game.rounds.phase == "end":
 			print("round: ", game.rounds.line, " ", game.rounds.wins, " left ", snappedf(game.rounds.left, 1)); await wait(6.5)
 			game.player.hurt(500, Vector3.ZERO)
 		if game.over >= 0 or game.rounds.wins[0] + game.rounds.wins[1] >= 5: break
 	print("score ", game.rounds.wins)
+
+func hull() -> void:           # shoot the side of the ship open and look in
+	game.hud.visible = false; game.player.gun.visible = false; game.day.speed = 0.0; game.day.hour = 10.0; game.day.apply()
+	var l: Array = game.city.structures.filter(func(q): return q.kind.begins_with("shell") and q.global_position.z < 0 and q.global_position.z > -140)
+	l.sort_custom(func(a, b): return absf(a.global_position.x - 52) < absf(b.global_position.x - 52))
+	var s = l[0]; print("panel ", s.global_position, " parts ", s._parts.size(), " of ", l.size())
+	var c := cam(s.global_position + Vector3(-9, 4, 26), s.global_position + Vector3(0, 4, 0), 70)
+	await wait(0.2); await snap("hull_0")
+	s.hurt(s.global_position + Vector3(0, 4, 3), 6, 300); await wait(5.0); await snap("hull_1")
+	s.hurt(s.global_position + Vector3(2, 4, 3), 6, 900); await wait(9.0); await snap("hull_2")
+	c.look_at_from_position(Vector3(35, 2, -128), Vector3(0, 4, -150)); await wait(0.1); await snap("hull_3")
+	var w: Array = game.city.structures.filter(func(q): return q.kind == "breach"); var b = w[0]
+	c.look_at_from_position(b.global_position + b.global_transform.basis * Vector3(4, 3, 13), b.global_position + Vector3.UP * 2.0); await wait(0.1); await snap("hull_4")
+	b.hurt(b.global_position + Vector3.UP * 2, 5, 380); await wait(8.0); await snap("hull_5"); print("wall gone ", b.dead, " way open ", not game.nav.a.is_point_solid(game.nav.cell(b.global_position)))
+
+func feet() -> void:           # draw the walking grid as letters round the blue ship's ramps
+	var a = game.nav.a
+	for z in range(-128, -44, 2):
+		var l := ""
+		for x in range(-108, 108, 2):
+			var c: Vector2i = game.nav.cell(Vector3(x + 1, 0, z + 1))
+			l += "#" if a.is_point_solid(c) else ("^" if game.nav.high.has(c) else ".")
+		print("%4d %s" % [z, l])
+	var p: PackedVector2Array = game.nav.path(Vector3(4, 0, -146), Vector3(70, 0, 0)); print("path ", p.size(), " ends ", p[p.size() - 1] if p.size() > 0 else "")

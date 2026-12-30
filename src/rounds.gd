@@ -37,8 +37,12 @@ func begin(g: Node, k: String) -> void:
 	round_on()
 
 func round_on() -> void:
-	phase = "play"; left = 150.0; planted = false; work = 0.0; worker = null; saved = 0; carrier = null
+	phase = "play"; left = 150.0 if Plan.level != "carriers" else 210.0; planted = false; work = 0.0; worker = null; saved = 0; carrier = null
 	plan = randi() % 2
+	if Plan.level == "carriers" and wins != [0, 0]:       # fresh machines on both ships
+		for v in game.vehicles.duplicate():
+			if v.driver != null: v.leave()
+			if v.team >= 0: v.renew()
 	for h in people: h.gone()
 	people.clear()
 	for u in game.units:
@@ -74,17 +78,30 @@ func start_at(t: int) -> Vector3:
 
 # where a computer fighter should be heading
 func goal(u) -> Vector3:
+	if Plan.level == "carriers":
+		var i: int = game.units.find(u)
+		var ahead: int = 1 if kind == "bomb" else 0           # the side that has to cross
+		var s := 1.0 if u.team == 1 else -1.0
+		if u.team == ahead and not planted and (u.global_position.z * s > 12.0 or (absf(u.global_position.z) < 22.0 and left > 135.0 and _here(u.team, 24.0) < 0.6)): return Vector3(Carriers.LANES[(i + plan) % 3], 0, 0)      # each takes a lane to the middle first
+		if u.team == ahead and not planted and u.global_position.z * s > -84.0 and left > 95.0 and people.all(func(p): return p.lead == null) and _here(u.team, -50.0) < 0.7:
+			return Vector3(Carriers.LANES[(i + plan) % 3] + 12.0, 0, s * -74.0)      # then they gather at the foot of the ramps and go up together
+		if u.team != ahead and i % 3 == 0 and not planted and people.all(func(p): return p.lead == null): return Vector3(Carriers.LANES[(i / 3) % 3], 0, s * 56.0)      # a few hold the cross streets
 	if kind == "bomb":
 		if planted: return bomb_at
 		if u.team == 1: return SITES[plan] if u == carrier or carrier == null or game.units.find(u) % 3 > 0 else carrier.global_position
 		# they watch both sites, and all come running once the attack shows itself
-		var seen: bool = game.units.filter(func(q): return q.up and q.team == 1 and q.global_position.distance_to(SITES[plan]) < (62.0 if STARTS.is_empty() else 34.0)).size() >= 2
+		var seen: bool = game.units.filter(func(q): return q.up and q.team == 1 and q.global_position.distance_to(SITES[plan]) < (62.0 if not game.tight else 34.0)).size() >= 2
 		return SITES[plan] if seen else SITES[game.units.find(u) % 2]
 	var room: Vector3 = HELD[game.units.find(u) % HELD.size()]
-	if u.team == 1: return room if game.units.find(u) % 4 > 0 else (SAFE.lerp(room, 0.55) if STARTS.is_empty() else HQ_MID())
+	if u.team == 1: return room if game.units.find(u) % 4 > 0 else (SAFE.lerp(room, 0.55) if not game.tight else HQ_MID())
 	for p in people: if p.up and p.lead == u: return SAFE
 	var held := people.filter(func(p): return p.up and p.lead == null)
 	return held[game.units.find(u) % held.size()].global_position if not held.is_empty() else SAFE
+
+func _here(t: int, line: float) -> float:             # how much of a side is past a line across the lanes
+	var mine: Array = game.units.filter(func(q): return q.up and q.team == t)
+	var s := 1.0 if t == 1 else -1.0
+	return mine.filter(func(q): return q.global_position.z * s < line).size() / maxf(1.0, mine.size())
 
 func HQ_MID() -> Vector3: return Vector3(HELD[0].x - 18.0, 0, 0)      # the hall every way out leads through
 
@@ -102,7 +119,7 @@ func _can(p) -> bool:
 	return carrier == p and near_site(p.global_position) >= 0
 
 func near_site(p: Vector3) -> int:
-	for i in 2: if p.distance_to(SITES[i]) < (9.0 if STARTS.is_empty() else 7.5): return i
+	for i in 2: if p.distance_to(SITES[i]) < (9.0 if not game.tight else 7.5): return i
 	return -1
 
 func _say_use() -> String:
@@ -198,7 +215,7 @@ func _hostage(_dt: float) -> void:
 					p.lead = u
 					break
 		elif not p.lead.up: p.lead = null
-		if p.global_position.distance_to(SAFE) < (13.0 if STARTS.is_empty() else 6.5):
+		if p.global_position.distance_to(SAFE) < (13.0 if not game.tight else 6.5):
 			people.erase(p)
 			p.gone(); saved += 1
 			game.say("Hostage safe, %d of 3" % saved, game.colors[0][1])
@@ -263,5 +280,9 @@ class Person:
 			else: d = q
 		var sp := 5.2 if d.length() > 1.0 else 3.5
 		global_position += d.normalized() * sp * dt
+		if game.nav.high.has(game.nav.cell(global_position)):
+			var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 2.0, global_position + Vector3.DOWN * 3.0, 1))
+			if not h.is_empty(): global_position.y = move_toward(global_position.y, h.position.y, dt * 6.0)
+		else: global_position.y = move_toward(global_position.y, 0.0, dt * 6.0)
 		rotation.y = lerp_angle(rotation.y, atan2(-d.x, -d.z), 1.0 - exp(-8.0 * dt))
 		_b.speed = sp

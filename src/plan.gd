@@ -4,24 +4,27 @@ extends RefCounted
 # for both sides when you turn it half way round, so neither team has the better start.
 const S := 3.0                       # the building kit is drawn at a third of real size
 static var HALF := Vector2(150, 236)      # the fighting area
-const ROAD_X := [[-124.0, 6.0], [-62.0, 6.0], [0.0, 9.0], [62.0, 6.0], [124.0, 6.0]]
-const ROAD_Z := [[-190.0, 6.0], [-125.0, 6.0], [-62.0, 6.0], [0.0, 8.0], [62.0, 6.0], [125.0, 6.0], [190.0, 6.0]]
+const CITY_X := [[-124.0, 6.0], [-62.0, 6.0], [0.0, 9.0], [62.0, 6.0], [124.0, 6.0]]
+const CITY_Z := [[-190.0, 6.0], [-125.0, 6.0], [-62.0, 6.0], [0.0, 8.0], [62.0, 6.0], [125.0, 6.0], [190.0, 6.0]]
 const CITY_FLAGS := [
 	["A", "TRANSIT", Vector3(-93, 0, -93)], ["B", "GARDENS", Vector3(93, 0, -31)], ["C", "PLAZA", Vector3(0, 0, 0)],
 	["D", "MARKET", Vector3(-93, 0, 31)], ["E", "POWER YARD", Vector3(93, 0, 93)]]
 static var HQ := [Vector3(0, 0, -216), Vector3(0, 0, 216)]   # 0 blue, 1 red
+static var ROAD_X: Array = CITY_X
+static var ROAD_Z: Array = CITY_Z
 static var FLAGS := CITY_FLAGS.duplicate()
 # --- which map is up. Picking another one in the menu starts the game over with it.
 static var level := "city"
 static var last := []                # the game and maps picked last time
 static var go := []                  # [mode, side]: start straight away once the new map is ready
-const LEVELS := {"conquest": [["city", "NEW CITY"], ["mesa", "RED MESA"]], "bomb": [["foundry", "FOUNDRY"], ["city", "CITY STREETS"]], "hostage": [["lab", "RESEARCH LAB"], ["city", "CITY STREETS"]]}
+const LEVELS := {"conquest": [["city", "NEW CITY"], ["mesa", "RED MESA"]], "bomb": [["carriers", "THE CARRIERS"], ["foundry", "FOUNDRY"], ["city", "CITY STREETS"]], "hostage": [["carriers", "THE CARRIERS"], ["lab", "RESEARCH LAB"], ["city", "CITY STREETS"]]}
 const MESA_FLAGS := [
 	["A", "RELAY", Vector3(-88, 0, -104)], ["B", "WELLS", Vector3(92, 0, -52)], ["C", "CROSSROADS", Vector3(0, 0, 0)],
 	["D", "OUTPOST", Vector3(-92, 0, 52)], ["E", "DEPOT", Vector3(88, 0, 104)]]
 static func staged() -> bool: return Stage.PLANS.has(level)
 static func set_level(l: String) -> void:
 	level = l
+	ROAD_X = CITY_X; ROAD_Z = CITY_Z
 	if staged():
 		Stage.read(l)
 		HALF = Vector2(Stage.H, Stage.W) * Stage.C * 0.5
@@ -30,6 +33,12 @@ static func set_level(l: String) -> void:
 		Rounds.SAFE = Stage.mid(Stage.find("S"))
 		Rounds.STARTS = [Stage.find("1"), Stage.find("2")]
 		HQ = [Stage.mid(Rounds.STARTS[0]), Stage.mid(Rounds.STARTS[1])]
+	elif l == "carriers":
+		HALF = Vector2(110, 172)
+		HQ = [Vector3(0, 11, -140), Vector3(0, 11, 140)]
+		ROAD_X = [[-70.0, 10.0], [0.0, 10.0], [70.0, 10.0], [900.0, 1.0], [901.0, 1.0]]
+		ROAD_Z = [[-62.0, 6.0], [0.0, 8.0], [62.0, 6.0], [900.0, 1.0], [901.0, 1.0], [902.0, 1.0], [903.0, 1.0]]
+		Carriers.plan()
 	else:
 		HALF = Vector2(150, 236)
 		HQ = [Vector3(0, 0, -216), Vector3(0, 0, 216)]

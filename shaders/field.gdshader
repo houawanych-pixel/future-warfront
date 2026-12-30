@@ -9,6 +9,7 @@ uniform vec4 flag_col[5];
 uniform vec2 flag_at[5];
 uniform vec4 site[2];          // x, z, half size, letter (1 = A, 2 = B)
 uniform vec3 mark : source_color = vec3(0.85, 0.42, 0.06);
+uniform float deck_z = 0.0;
 uniform float night = 0.0;
 uniform float wet = 0.0;
 varying vec3 wp;
@@ -53,6 +54,23 @@ void fragment() {
 		c = mix(c, mix(vec3(0.27, 0.25, 0.23) * (0.8 + 0.3 * hash(floor(cell))) * mix(0.45, 1.0, seam), c, smoothstep(0.45, 0.7, n)), yard);
 	} else {
 		float in_ = texture(plan, au).r;
+		if (style > 1.5) {            // a flight deck: dark plates, a runway line, tie-down points, worn paint
+			sh = vec2(0.0);
+			vec2 g = p / vec2(6.0, 3.0); g.x += 0.5 * mod(floor(g.y), 2.0);
+			vec2 e = abs(fract(g) - 0.5) * vec2(6.0, 3.0);
+			float seam = smoothstep(0.02, 0.08 + aa, min(3.0 - e.x, 1.5 - e.y));
+			c = vec3(0.17, 0.178, 0.19) * (0.85 + 0.25 * hash(floor(g))) * mix(0.45, 1.0, seam) * (0.75 + 0.45 * n) * (0.85 + 0.3 * fine);
+			c *= 1.0 - 0.45 * smoothstep(0.55, 0.8, noise(p * vec2(0.05, 0.5)));      // skid marks along the runway
+			vec2 td = abs(fract(p / 3.0) - 0.5) * 3.0;
+			c = mix(c, vec3(0.04), smoothstep(0.14 + aa, 0.12, length(td)) * near);
+			float w = 0.45 + 0.55 * smoothstep(0.25, 0.6, noise(p * 2.1));
+			float z = p.y - deck_z;
+			float run = line(z, 0.18, aa) * step(0.45, fract(p.x / 8.0));
+			run = max(run, line(abs(z) - 8.5, 0.1, aa));
+			c = mix(c, vec3(0.7, 0.7, 0.66), run * w * 0.8);
+			c = mix(c, mix(vec3(0.03), mark, step(0.5, fract((p.x + p.y) * 0.5))), line(abs(z) - 18.4, 0.45, aa) * w);
+			rough = 0.7;
+		} else
 		if (in_ > 0.5) {
 			vec2 g = p / 1.0, q = abs(fract(g) - 0.5);
 			float joint = mix(1.0, smoothstep(0.5, 0.48 - aa * 0.4, max(q.x, q.y)), near);

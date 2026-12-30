@@ -78,7 +78,7 @@ func _part(n: String, mat: Material, under: Node3D, at: Vector3) -> MeshInstance
 
 func stand(at: Vector3) -> void:
 	hp = K.hp; up = true; _down = 0.0; _slow = 1.0; _foe = null; _flag = -1
-	_path = PackedVector2Array(); _y = 0.0
+	_path = PackedVector2Array(); _y = at.y
 	visible = true
 	global_position = at
 	for b in _lost: _body.skel.set_bone_pose_scale(_body.drv.idx[b], Vector3.ONE)
@@ -283,7 +283,7 @@ func _fire(dt: float) -> void:
 		_body.recoil()
 	var d := global_position.distance_to(_foe.global_position)
 	var p: float = K.acc * clampf(1.4 - d / K.range, 0.25, 1.2)
-	if game.rounds != null and team == 0 and vel.length() < 1.0: p *= 1.7 if not game.tight else 1.45      # dug in and waiting: defenders shoot straighter
+	if game.rounds != null and vel.length() < 1.0 and team == (0 if game.rounds.kind == "bomb" else 1): p *= {"city": 1.7, "foundry": 1.45, "lab": 0.8}.get(Plan.level, 0.75 if game.rounds.kind == "bomb" else 1.25)      # dug in and waiting: the side that holds shoots straighter
 	if _foe == game.player: p *= 0.75 - 0.3 * clampf(game.player.velocity.length() / 9.0, 0, 1)
 	var to: Vector3 = _foe.chest()
 	var hit := randf() < p

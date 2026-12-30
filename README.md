@@ -14,7 +14,7 @@ A near-future conquest shooter for phones and computers, made in Godot 4.3. Play
 - `web/`: the page and Aurora's guide. `bash web/publish.sh <gametapgo folder>` exports the game and puts it there.
 
 - `src/vehicle.gd`, `src/shapes.gd`: everything you can drive, ride or fly, and the placeholder bike and glider shapes. Put a finished model in at `Vehicle._look`.
-- `src/stage.gd`: the tight stages for the round games, drawn as floor plans in letters. `src/mesa.gd`: the desert map. `Plan.LEVELS` says which maps each game offers.
+- `src/stage.gd`: the tight stages for the round games, drawn as floor plans in letters. `src/mesa.gd`: the desert map. `src/carriers.gd`: the two landed carriers and the lanes between them. `Plan.LEVELS` says which maps each game offers.
 - `src/army.gd`: the soldiers and civilians (from Homelancer) and the shader that turns armour and machines to the side's colour. `src/flame.gd`: thrusters.
 - `tools/army.gd`, `tools/machines.gd`: turn lightened models into game scenes.
 - `src/interior.gd`, `src/rooms.gd`: buildings with an inside, their doors, glass and lift, and the floors behind broken shells.

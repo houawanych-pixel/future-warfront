@@ -1,6 +1,6 @@
 extends Node3D
 # Future Warfront: the match. Conquest rules: hold flags, bleed the other side's tickets.
-const VERSION := "v0.9.0"
+const VERSION := "v0.10.0"
 const TICKETS := 250
 var world := Node3D.new()
 var day := DayNight.new()
@@ -33,6 +33,7 @@ var _grid := {}
 var _tick := 0.0
 var _music := AudioStreamPlayer.new()
 var opts := {}
+var squad := 8
 var tight := false             # a small indoor stage: no flying, no hook, no machines
 var maps := {}                 # which map is picked for each kind of game
 var bridge: Node = null
@@ -136,10 +137,15 @@ func start(team: int) -> void:
 	if tight: day.speed = 0.12; day.hour = 9.4 if Plan.level == "foundry" else 11.0; day.apply()
 	if mode != "conquest":
 		live = true
+		if Plan.level == "carriers": Carriers.mark(city, mode)
 		for t in 2:
 			var side := ["soldier", "soldier", "soldier", "soldier", "soldier", "robot", "robot", "robot"] if t == 0 else ["soldier", "soldier", "soldier", "soldier", "soldier", "soldier", "robot", "robot"]
+			if Plan.level == "carriers": side.append_array(["soldier", "soldier", "soldier", "robot"])      # a bigger field, a bigger fight
+			squad = side.size()
 			for k in side.slice(1 if t == team else 0):
-				units.append(Unit.spawn(self, k, t, spawn_point(t)))
+				var u := Unit.spawn(self, k, t, spawn_point(t))
+				u.rocket = Plan.level == "carriers" and k == "soldier" and units.size() % 3 == 0
+				units.append(u)
 		rounds = Rounds.new()
 		rounds.begin(self, mode)
 		_song()
@@ -161,6 +167,7 @@ func _song() -> void:
 
 # what stands ready: each base has a walker, a mech, a fighter, two bikes and two gliders; a few more wait in the city
 func _garage() -> void:
+	if Plan.level == "carriers": Carriers.garage(self); return
 	for t in 2:
 		var turn := Transform3D(Basis(Vector3.UP, PI * t), Vector3.ZERO)
 		for q in [["bike", 7.0, -205.0], ["bike", 9.5, -205.0], ["board", -7.0, -205.0], ["board", -11.0, -205.0], ["walker", 25.0, -227.0], ["jet", 26.0, -210.0], ["mech", -30.0, -208.0],
@@ -294,7 +301,8 @@ func _conquest(dt: float) -> void:
 			live = false
 
 func _flags_paint() -> void:
-	if tight: return
+	for i in city.ship_tops.size(): city.ship_tops[i].set_shader_parameter("mark", (colors[i][1] as Color).lerp(Color(0.9, 0.7, 0.3), 0.35))
+	if city.flags.size() < 5: return
 	var fc := PackedVector4Array()
 	for i in 5:
 		var o: int = owner_of[i]

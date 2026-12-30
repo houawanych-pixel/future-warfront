@@ -188,6 +188,14 @@ func _die(who) -> void:
 	for m in rig.find_children("*", "GeometryInstance3D", true, false): m.material_override = w
 	if _body != null: _body.play("ual_death", 0.8, true)
 
+func renew() -> void:            # back where it started, as good as new
+	var v := Vehicle.put(game, kind, home, team)
+	v.reset_physics_interpolation()
+	game.nav.clear_block(self)
+	game.vehicles.erase(self)
+	game.uses = game.uses.filter(func(u): return u.who != self)
+	queue_free()
+
 func _reset() -> void:
 	# base vehicles come back; the city's cars stay burnt out where they are
 	if team < 0:

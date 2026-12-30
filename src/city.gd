@@ -13,6 +13,7 @@ var props: Array = []          # {body, hp, kind, ...} things that blow up on th
 var ground: ShaderMaterial
 var beam: ShaderMaterial
 var flags: Array = []
+var ship_tops: Array = []      # painted decks of the two carriers
 var deck: Array = []           # things standing on the skyway; they drop when it goes
 var ash_img: Image
 var ash_tex: ImageTexture
@@ -83,6 +84,10 @@ func build(g: Node) -> void:
 			_streets()
 			_skyline()
 			shade(T(0, 0), Vector2(140, 11), 7.0, 0.55)
+		"carriers":
+			_ground()
+			Carriers.build(self)
+			_skyline()
 		"mesa":
 			_ground()
 			_bases()
@@ -95,7 +100,7 @@ func build(g: Node) -> void:
 
 func _ground() -> void:
 	ground = ShaderMaterial.new()
-	ground.shader = preload("res://shaders/ground.gdshader") if Plan.level == "city" else preload("res://shaders/field.gdshader")
+	ground.shader = preload("res://shaders/ground.gdshader") if Plan.level in ["city", "carriers"] else preload("res://shaders/field.gdshader")
 	if Plan.staged():
 		ground.set_shader_parameter("style", 1.0)
 		if Plan.level == "foundry": ground.set_shader_parameter("site", [Vector4(Rounds.SITES[0].x, Rounds.SITES[0].z, 6.0, 1.0), Vector4(Rounds.SITES[1].x, Rounds.SITES[1].z, 6.0, 2.0)])
@@ -110,7 +115,8 @@ func _ground() -> void:
 	for r in Plan.ROAD_Z: rz.append(Vector2(r[0], r[1]))
 	ground.set_shader_parameter("rx", rx)
 	ground.set_shader_parameter("rz", rz)
-	ground.set_shader_parameter("park", [Vector4(93, -31, 23, 23), Vector4(-93, 31, 23, 23), Vector4(-22, -20, 9, 9), Vector4(22, 20, 9, 9), Vector4(0, 0, -99, -99), Vector4(0, 0, -99, -99), Vector4(0, 0, -99, -99), Vector4(0, 0, -99, -99)])
+	var away := 0.0 if Plan.level == "city" else 5000.0
+	ground.set_shader_parameter("park", [Vector4(93 + away, -31, 23, 23), Vector4(-93 + away, 31, 23, 23), Vector4(-22 + away, -20, 9, 9), Vector4(22 + away, 20, 9, 9), Vector4(0, 0, -99, -99), Vector4(0, 0, -99, -99), Vector4(0, 0, -99, -99), Vector4(0, 0, -99, -99)])
 	var fa := PackedVector2Array()
 	for f in Plan.FLAGS: fa.append(Vector2(f[2].x, f[2].z))
 	ground.set_shader_parameter("flag_at", fa)
@@ -160,8 +166,10 @@ func shade(t: Transform3D, size: Vector2, reach: float, k := 1.0, on := true) ->
 				ash_img.set_pixel(x, y, Color(c.r, maxf(c.g, v) if on else c.g * (d / reach), 0))
 
 func _buildings() -> void:
+	place(Plan.buildings())
+
+func place(list: Array) -> void:
 	var scenes := {}
-	var list := Plan.buildings()
 	for i in list.size():
 		var q: Array = list[i]
 		if q[0] == "office":
@@ -516,8 +524,8 @@ func _skyline() -> void:
 	for gx in range(-9, 10):
 		for gz in range(-13, 14):
 			var c := Vector2(gx * 42.0, gz * 42.0)
-			var out := maxf(absf(c.x) - 150.0, absf(c.y) - 256.0)
-			if out < 14.0 or out > 215.0: continue
+			var out := maxf(absf(c.x) - Plan.HALF.x, absf(c.y) - Plan.HALF.y - 20.0)
+			if out < (14.0 if Plan.level != "carriers" else 75.0) or out > 215.0: continue
 			var tall := _r.randf() < 0.32 + out * 0.002
 			var k := _r.randi_range(0, 4) if tall else 5 + _r.randi_range(0, 2)
 			var s := 3.0 * (_r.randf_range(0.7, 1.15) if tall else _r.randf_range(1.2, 1.7))
