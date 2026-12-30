@@ -266,12 +266,12 @@ func _menu(at: Vector2) -> void:
 
 func _card(t: int) -> Rect2:
 	var w := minf(300.0, size.x * 0.3)
-	return Rect2(size.x * 0.5 + (-w - 10 if t == 0 else 10.0), size.y * 0.55, w, 84)
+	return Rect2(_mx() + (-w - 10 if t == 0 else 10.0), size.y * 0.55, w, 84)
 
 const MODES := [["conquest", "CONQUEST", "Hold the flags, 20 against 20"], ["bomb", "BOMB", "Plant it or stop it, one life a round"], ["hostage", "HOSTAGE", "Get three people out, or keep them"]]
 func _mode_card(i: int) -> Rect2:
 	var w := minf(270.0, size.x * 0.27)
-	return Rect2(size.x * 0.5 + (i - 1.5) * (w + 10) + 5, size.y * 0.33, w, 74)
+	return Rect2(_mx() + (i - 1.5) * (w + 10) + 5, size.y * 0.33, w, 74)
 func _swatch(t: int, s: int, i: int) -> Rect2:
 	var c := _card(t)
 	var w := c.size.x / 8.0
@@ -631,9 +631,18 @@ func _big_map() -> void:
 	draw_circle(x, 30, Color(1, 1, 1, 0.14))
 	for e in [Vector2(1, 1), Vector2(1, -1)]: draw_line(x - e * 11, x + e * 11, INK, 4, true)
 
+var ART: Texture2D = preload("res://assets/ui/menu.webp")
+func _mx() -> float: return maxf(size.x * 0.36, 425.0)       # the middle of the menu; the art keeps the right side
+
 func _front() -> void:
 	var c := size * 0.5
-	draw_rect(Rect2(0, 0, size.x, size.y), Color(0.02, 0.03, 0.04, 0.62))
+	var k := maxf(size.x / ART.get_width(), size.y / ART.get_height())
+	var whole := ART.get_size() * k
+	draw_texture_rect(ART, Rect2((size - whole) * Vector2(1.0, 0.3), whole), false)
+	var dark := Color(0.02, 0.03, 0.05, 0.84); var thin := Color(0.02, 0.03, 0.05, 0.0)
+	draw_rect(Rect2(0, 0, size.x * 0.3, size.y), dark)
+	draw_polygon(PackedVector2Array([Vector2(size.x * 0.3, 0), Vector2(size.x * 0.82, 0), Vector2(size.x * 0.82, size.y), Vector2(size.x * 0.3, size.y)]), PackedColorArray([dark, thin, thin, dark]))
+	if game.over < 0: c.x = _mx()
 	if game.over >= 0:
 		txt(F8, Vector2(c.x, size.y * 0.42), "%s WINS" % game.names[game.over], 72, game.colors[game.over][1], HORIZONTAL_ALIGNMENT_CENTER)
 		txt(F6, Vector2(c.x, size.y * 0.5), "%d kills, %d deaths" % [game.score.kills, game.score.deaths], 24, INK, HORIZONTAL_ALIGNMENT_CENTER)

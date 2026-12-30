@@ -22,4 +22,4 @@ A near-future conquest shooter for phones and computers, made in Godot 4.3. Play
 `godot --path . -- --test=war --out=/tmp/shots` plays a battle and takes pictures. Other tests: `look`, `boom`, `bots`, `cover`, `rooms`, `shell`, `garage`, `drive`, `arms`, `eyes`, `menu`, `hostage`, `soak`. Add `?demo=1` to the web address and it plays itself.
 
 ## Next
-Computer players in vehicles, finished models in place of the bike, glider and walker shapes, menu art.
+Computer players in vehicles, finished models in place of the bike, glider and walker shapes.

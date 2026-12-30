@@ -1,6 +1,6 @@
 extends Node3D
 # Future Warfront: the match. Conquest rules: hold flags, bleed the other side's tickets.
-const VERSION := "v0.7.1"
+const VERSION := "v0.7.2"
 const TICKETS := 250
 var world := Node3D.new()
 var day := DayNight.new()
