@@ -1,6 +1,6 @@
 extends Node3D
 # Future Warfront: the match. Conquest rules: hold flags, bleed the other side's tickets.
-const VERSION := "v0.3"
+const VERSION := "v0.4"
 const TICKETS := 250
 var world := Node3D.new()
 var day := DayNight.new()
@@ -29,6 +29,8 @@ var _grid := {}
 var _tick := 0.0
 var _music := AudioStreamPlayer.new()
 var opts := {}
+var uses: Array = []           # things you can open, ride or call: {who, at, r, say, go, ok}
+var use = null                 # the one in front of you now
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -55,6 +57,7 @@ func _ready() -> void:
 	add_child(_music)
 	_music.volume_db = -14.0
 	_flags_paint()
+	Interior.warm(self)
 	var br: Node = load("res://src/bridge.gd").new()
 	br.game = self
 	add_child(br)
@@ -114,6 +117,23 @@ func _physics_process(dt: float) -> void:
 	if _tick <= 0.0:
 		_tick = 0.25
 		_conquest(0.25)
+	if Engine.get_physics_frames() % 6 == 0: _find_use()
+
+func _find_use() -> void:
+	use = null
+	if not player.up or not live: return
+	var best := INF
+	var me := player.chest()
+	var f := -player.cam.global_transform.basis.z
+	for u in uses:
+		if not is_instance_valid(u.who) or not u.ok.call(): continue
+		var d: Vector3 = u.at.call() - me
+		if d.length() > u.r: continue
+		var s: float = d.length() - d.normalized().dot(f) * 2.0
+		if s < best: best = s; use = u
+
+func do_use() -> void:
+	if use != null and is_instance_valid(use.who): use.go.call(player)
 
 func near_units(u: Unit) -> Array:
 	return _grid.get(Vector2i(int(floor(u.global_position.x / 3.0)), int(floor(u.global_position.z / 3.0))), []).filter(func(q): return q != u)
@@ -220,7 +240,14 @@ func enemy_under(from: Vector3, dir: Vector3, team: int, far: float) -> bool:
 
 func shoot(from: Vector3, dir: Vector3, muzzle: Vector3, team: int, who, dmg: float) -> void:
 	var far := 260.0
-	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * far, 5))
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * far, 13)
+	if who is CollisionObject3D: q.exclude = [who.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	for i in 4:                       # windows break and the shot carries on
+		if hit.is_empty() or not hit.collider.has_meta("glass"): break
+		hit.collider.get_meta("glass").smash(hit.shape)
+		q.from = hit.position + dir * 0.12
+		hit = get_world_3d().direct_space_state.intersect_ray(q)
 	var d := far if hit.is_empty() else from.distance_to(hit.position)
 	var best = null
 	for u in units:
@@ -249,7 +276,10 @@ func _fly(dt: float) -> void:
 		r.t += dt
 		r.v.y -= 2.0 * dt
 		var to: Vector3 = r.p + r.v * dt
-		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(r.p, to, 5))
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(r.p, to, 13))
+		if not hit.is_empty() and hit.collider.has_meta("glass"):
+			hit.collider.get_meta("glass").smash(hit.shape)
+			hit = {}
 		var bang: bool = not hit.is_empty() or r.t > 4.5
 		if not bang:
 			for u in units:

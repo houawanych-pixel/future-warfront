@@ -147,6 +147,9 @@ func _buildings() -> void:
 	var list := Plan.buildings()
 	for i in list.size():
 		var q: Array = list[i]
+		if q[0] == "office":
+			_office(q, i)
+			continue
 		if not scenes.has(q[0]): scenes[q[0]] = load("res://assets/ruins/%s.scn" % q[0])
 		var s := Structure.new()
 		add_child(s)
@@ -156,6 +159,31 @@ func _buildings() -> void:
 		structures.append(s)
 		game.nav.block_box(s.transform, Vector2(s.size.x, s.size.z) * 0.94, 0.6, s)
 		shade(s.transform, Vector2(s.size.x, s.size.z), 5.5)
+
+func _office(q: Array, i: int) -> void:
+	var o := Interior.office()
+	var root := Node3D.new()
+	var w := MeshInstance3D.new()
+	w.name = "whole"
+	w.mesh = o.whole
+	root.add_child(w)
+	for p in o.parts:
+		var m := MeshInstance3D.new()
+		m.mesh = p.mesh
+		m.position = p.center
+		root.add_child(m)
+	var s := Structure.new()
+	add_child(s)
+	s.transform = T(q[1], q[2], q[3])
+	s.bag = o
+	var k: Array = Plan.KIND["office"]
+	s.raise(game, "office", root, _skins[[0, 3, 4, 1][i % 4]], k[0], k[1], 1.0)
+	s.size = o.size
+	structures.append(s)
+	game.nav.block_box(s.transform, Vector2(Interior.W, Interior.D), 0.6, s)
+	shade(s.transform, Vector2(Interior.W, Interior.D), 4.0)
+	s.home = Rooms.new()
+	s.home.setup(game, s)
 
 func _skyway() -> void:
 	# an elevated road over the plaza, east to west. Every stretch between two legs can be shot down.

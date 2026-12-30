@@ -35,10 +35,13 @@ var _down := 0.0
 var _hiss := 0.0
 var hit_mark := 0.0
 var speed_k := 1.0
+var hook := Grapple.new()
 
 func _ready() -> void:
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 1 | 8            # walls, and window glass until it's broken
+	hook.me = self
+	add_child(hook)
 	floor_max_angle = deg_to_rad(52)
 	floor_snap_length = 0.5
 	var cs := CollisionShape3D.new()
@@ -138,7 +141,9 @@ func _physics_process(dt: float) -> void:
 			vy -= 19.0 * dt
 			if want_jump: vy = maxf(vy, -3.0)          # glide
 	_jumped = want_jump
-	velocity = Vector3(flat.x, vy, flat.z)
+	var tow = hook.pull(dt)
+	velocity = Vector3(flat.x, vy, flat.z) if tow == null else tow
+	if hook.state == 2: _break_glass()
 	var fall := vy
 	var was := is_on_floor()
 	move_and_slide()
@@ -150,6 +155,10 @@ func _physics_process(dt: float) -> void:
 	if global_position.y < -5.0: spawn(game.spawn_point(team, true))
 	_shoot(dt)
 	_view(dt, flat.length())
+
+func _break_glass() -> void:      # swinging in through a window
+	var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(chest(), chest() + velocity.normalized() * 2.2, 8))
+	if not h.is_empty() and h.collider.has_meta("glass"): h.collider.get_meta("glass").smash(h.shape)
 
 func _shoot(dt: float) -> void:
 	_cool -= dt

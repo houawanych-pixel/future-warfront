@@ -43,7 +43,7 @@ func look() -> Dictionary:
 	var o := {"screen": "over" if game.over >= 0 else ("battle" if game.live else "menu"), "fps": Engine.get_frames_per_second(), "scale": scale, "paused": get_tree().paused, "version": game.VERSION}
 	if o.screen == "menu": return o
 	o.merge({"team": ["Blue", "Red"][p.team], "tickets": game.tickets, "hour": game.day.clock(), "night": game.day.night > 0.5, "kills": game.score.kills, "deaths": game.score.deaths,
-		"up": p.up, "health": int(p.hp), "weapon": ["rifle", "rocket launcher"][p.weapon], "ammo": p.ammo[p.weapon], "spare": p.spare[p.weapon], "height": int(p.global_position.y), "yaw": snappedf(rad_to_deg(p.rotation.y), 0.1), "x": snappedf(p.global_position.x, 0.1), "z": snappedf(p.global_position.z, 0.1), "auto": p.auto,
+		"up": p.up, "health": int(p.hp), "weapon": ["rifle", "rocket launcher"][p.weapon], "ammo": p.ammo[p.weapon], "spare": p.spare[p.weapon], "height": int(p.global_position.y), "yaw": snappedf(rad_to_deg(p.rotation.y), 0.1), "x": snappedf(p.global_position.x, 0.1), "z": snappedf(p.global_position.z, 0.1), "auto": p.auto, "hooked": p.hook.used, "use": game.use.say.call() if game.use != null and is_instance_valid(game.use.who) else "",
 		"down": game.city.structures.filter(func(s): return s.dead).size(), "won": game.over == p.team})
 	o.flags = range(5).map(func(i): return {"n": Plan.FLAGS[i][0] + " " + (Plan.FLAGS[i][1] as String).capitalize(), "who": "nobody" if game.owner_of[i] < 0 else ["Blue", "Red"][game.owner_of[i]], "m": int(p.global_position.distance_to(Plan.FLAGS[i][2]))})
 	return o

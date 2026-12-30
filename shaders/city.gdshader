@@ -145,6 +145,35 @@ void fragment() {
 		rough = mix(0.6, 0.15, pane); spec = 0.7;
 	} else if (kind < 10.5) {
 		c = vec3(0.02) + 0.03 * n2(f * 5.0); rough = 0.95;
+	} else if (kind > 15.5) {               // inside: plaster, carpet tiles, ceiling tiles, furniture. The room lamps are baked in
+		float y = mod(f.y * 1.5 + 0.02, 3.6);
+		vec3 lamp = mix(vec3(1.0, 0.92, 0.8), vec3(1.0, 0.85, 0.65), night) * mix(0.68, 0.72, night);
+		if (kind < 16.5) {
+			vec3 low = mix(paint, vec3(0.25, 0.29, 0.32), 0.72) * 0.9;
+			c = mix(low, vec3(0.62, 0.6, 0.56), smoothstep(1.02 - fw, 1.02 + fw, y));
+			c = mix(c, accent * 0.55, box(vec2(0.5, y), vec2(0.0, 1.02), vec2(1.0, 1.07), fw) * 0.8);
+			c = mix(c, vec3(0.06, 0.065, 0.07), 1.0 - smoothstep(0.13, 0.14 + fw, y));
+			c *= 0.88 + 0.16 * n2(f * vec2(1.4, 0.8)) ;
+			lamp *= 0.62 + 0.42 * smoothstep(0.0, 2.4, y) - 0.25 * smoothstep(2.7, 3.4, y);
+			rough = 0.85;
+		} else if (kind < 17.5) {
+			vec2 g = f / 0.4, id = floor(g), q = fract(g);
+			c = mix(vec3(0.15, 0.17, 0.19), vec3(0.2, 0.215, 0.225), h2(id)) * (0.85 + 0.3 * n2(f * 30.0) * near);
+			c *= mix(1.0, 0.7 + 0.3 * box(q, vec2(0.02), vec2(0.98), fw * 3.0), near);
+			lamp *= 0.75 + 0.45 * n2(f * 0.45 + own);
+			rough = 0.8;
+		} else if (kind < 18.5) {
+			vec2 q = fract(f / vec2(0.8, 0.4));
+			c = vec3(0.5, 0.5, 0.48) * mix(1.0, 0.62 + 0.38 * box(q, vec2(0.02, 0.04), vec2(0.98, 0.96), fw * 2.0), near);
+			lamp *= 0.62;
+			rough = 0.95;
+		} else if (kind < 19.5) { c = vec3(0.1, 0.105, 0.115); rough = 0.5; }
+		else if (kind < 21.5) { c = vec3(0.52, 0.52, 0.5) * (0.9 + 0.14 * n2(f * 2.0)); rough = 0.5; }
+		else { c = mix(paint, vec3(0.2, 0.22, 0.24), 0.45) * (0.85 + 0.25 * n2(f * 3.0)); rough = 0.75; }
+		lamp *= 0.72 + 0.28 * wnor.y + 0.1 * wnor.x;
+		em = c * lamp;
+	} else if (kind > 14.5) {               // ceiling light panels
+		c = vec3(0.9, 0.85, 0.75); em = vec3(1.0, 0.9, 0.74) * mix(0.75, 1.5, night);
 	} else if (kind > 13.5) {               // lines of light
 		c = vec3(1.0, 0.4, 0.08) * 0.5; em = vec3(1.0, 0.36, 0.05) * 1.25;
 	} else if (kind > 12.5) {               // solar tiles
@@ -200,10 +229,11 @@ void fragment() {
 	// baked-style ambient occlusion: dark where it meets the street, under every ledge, and up in the overhangs
 	float ao = mix(0.42, 1.0, smoothstep(-0.05, 0.95, rest.y * step(-0.01, rest.y) + (1.0 - step(-0.01, rest.y)) * 2.0));
 	ao *= mix(1.0, 0.5, smoothstep(0.15, 0.85, -wnor.y));
+	if (kind > 14.5) ao = 1.0;
 	c *= ao;
 	// dirt rising from the street, soot where it has been hit
 	float dirt = smoothstep(0.9, 0.0, rest.y + 0.5 * n2(rest.xz * 2.0 + rest.y)) * step(-0.01, rest.y);
-	c *= 1.0 - dirt * 0.2;
+	c *= 1.0 - dirt * 0.2 * step(kind, 14.5);
 	float burnt = soot * smoothstep(0.35, 0.75, n2(rest.xy * 0.55 + rest.z * 0.5) * 0.65 + n2(rest.xz * 1.7 + rest.y * 1.3) * 0.35 + soot * 0.3);
 	c = mix(c, vec3(0.022, 0.02, 0.02), burnt * 0.9);
 	em *= 1.0 - burnt;

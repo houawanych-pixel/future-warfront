@@ -14,7 +14,7 @@ const DECK_Y := 10.0                 # top of the skyway over the plaza
 const LAMP_GAP := 26.0
 # [kind, structure health, does it topple like a tower]
 const KIND := {
-	"neo_a": [1500.0, true], "neo_b": [1300.0, true], "neo_c": [1400.0, true], "neo_d": [1100.0, false], "neo_e": [1300.0, true],
+	"office": [1300.0, false], "neo_a": [1500.0, true], "neo_b": [1300.0, true], "neo_c": [1400.0, true], "neo_d": [1100.0, false], "neo_e": [1300.0, true],
 	"neo_f": [1400.0, true], "neo_hub": [850.0, false], "neo_deck": [800.0, false], "neo_dome": [900.0, true], "neo_pad": [700.0, false]}
 
 # half the map by hand: [kind, x, z, degrees]. The other half is this one turned round.
@@ -25,15 +25,15 @@ const NORTH := [
 	["neo_c", 21, -171, 0], ["neo_b", 45, -170, 180], ["neo_f", 22, -143, 0], ["neo_deck", 45, -143, 90],
 	["neo_dome", 81, -171, 0], ["neo_e", 106, -170, 90], ["neo_hub", 82, -143, 40], ["neo_a", 106, -143, 0],
 	# flag A block (transit) and the middle of the north
-	["neo_deck", -106, -111, 0], ["neo_deck", -80, -111, 180], ["neo_hub", -106, -75, 0], ["neo_f", -78, -76, 0],
-	["neo_f", -44, -109, 0], ["neo_b", -21, -109, 0], ["neo_e", -44, -78, 180], ["neo_d", -21, -78, 90],
+	["neo_deck", -106, -111, 0], ["office", -80, -111, 0], ["neo_hub", -106, -75, 0], ["neo_f", -78, -76, 0],
+	["neo_f", -44, -109, 0], ["neo_b", -21, -109, 0], ["neo_e", -44, -78, 180], ["office", -22, -78, 90],
 	["neo_a", 21, -109, 90], ["neo_c", 45, -109, 0], ["neo_d", 22, -78, 0], ["neo_b", 45, -78, 90],
 	["neo_e", 80, -109, 0], ["neo_c", 106, -110, 0], ["neo_a", 81, -78, 0], ["neo_d", 106, -78, 0],
 	# just north of the plaza, and flag B block (gardens)
 	["neo_deck", -106, -47, 0], ["neo_c", -81, -46, 0], ["neo_b", -106, -21, 90], ["neo_hub", -80, -22, 0],
-	["neo_hub", -44, -46, 0], ["neo_f", -23, -46, 90], ["neo_dome", -45, -22, 0],
-	["neo_e", 23, -46, 0], ["neo_hub", 45, -46, 40], ["neo_pad", 45, -21, 0],
-	["neo_dome", 107, -47, 0], ["neo_deck", 79, -50, 0], ["neo_dome", 107, -18, 0],
+	["office", -44, -46, 0], ["neo_f", -23, -46, 90], ["neo_dome", -45, -22, 0],
+	["office", 23, -46, 0], ["neo_hub", 45, -46, 40], ["neo_pad", 45, -21, 0],
+	["neo_dome", 107, -47, 0], ["office", 79, -51, 0], ["neo_dome", 107, -18, 0],
 ]
 
 static func buildings() -> Array:

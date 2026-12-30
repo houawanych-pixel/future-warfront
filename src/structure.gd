@@ -17,6 +17,10 @@ var _parts: Array = []         # {n, hull, size, col}
 var _open := false
 var _top: Node3D
 var _dir := Vector3.FORWARD
+var bag := {}                  # an Interior, if this one has rooms
+var home: Rooms                 # its glass, doors and lift
+var _extra: Array = []         # furniture and such, gone when it falls
+static var _stand := {}
 var _angle := 0.0
 var _omega := 0.0
 static var _solid := {}
@@ -41,6 +45,12 @@ func raise(g: Node, a_kind: String, scene_root: Node3D, a_skin: ShaderMaterial, 
 		var sh := ConcavePolygonShape3D.new()
 		sh.set_faces(f)
 		_solid[kind] = sh
+	if bag.has("faces") and not _solid.has(kind + "!"):
+		var sh := ConcavePolygonShape3D.new()
+		sh.set_faces(bag.faces)
+		sh.backface_collision = true
+		_solid[kind] = sh
+		_solid[kind + "!"] = sh
 	var cs := CollisionShape3D.new()
 	cs.name = "solid"
 	cs.shape = _solid[kind]
@@ -57,6 +67,20 @@ func _hull(i: int, mesh: Mesh) -> ConvexPolygonShape3D:
 		out.points = p
 		_hulls[key] = out
 	return _hulls[key]
+
+# walls you can stand beside from both sides, with their windows still open
+func _wall_shape(i: int, mesh: Mesh) -> ConcavePolygonShape3D:
+	var key := "%s/%d" % [kind, i]
+	if not _stand.has(key):
+		var f: PackedVector3Array = mesh.get_faces()
+		if bag.has("parts"): f = bag.parts[i].faces
+		else:
+			for j in f.size(): f[j] *= S
+		var sh := ConcavePolygonShape3D.new()
+		sh.set_faces(f)
+		sh.backface_collision = true
+		_stand[key] = sh
+	return _stand[key]
 
 func _open_up() -> void:
 	if _open: return
@@ -76,9 +100,31 @@ func _open_up() -> void:
 		q.hull = _hull(i, n.mesh)
 		q.size = n.mesh.get_aabb().size * S
 		q.col = CollisionShape3D.new()
-		q.col.shape = q.hull
+		q.col.shape = _wall_shape(i, n.mesh)
 		add_child(q.col)
 		q.col.global_transform = Transform3D(n.global_transform.basis.orthonormalized(), n.global_position)
+	if bag.has("parts"):
+		for e in bag.extra: _stuff(e)
+	elif kind.begins_with("neo") and hp > 0.0:      # the shell is open now: there are floors and stairs behind it
+		for e in Interior.guts(kind): _stuff(e)
+
+func _stuff(e: Dictionary) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = e.mesh
+	m.material_override = skin
+	m.visibility_range_end = 170.0
+	add_child(m)
+	m.position = e.center
+	_extra.append(m)
+	if (e.faces as PackedVector3Array).is_empty(): return
+	var c := CollisionShape3D.new()
+	var sh := ConcavePolygonShape3D.new()
+	sh.set_faces(e.faces)
+	sh.backface_collision = true
+	c.shape = sh
+	add_child(c)
+	c.position = e.center
+	_extra.append(c)
 
 func gap(p: Vector3) -> float:      # how far a point is from the building's box
 	var q := (global_transform.affine_inverse() * p).abs() - Vector3(size.x * 0.5, size.y, size.z * 0.5)
@@ -96,7 +142,8 @@ func hurt(at: Vector3, r: float, dmg: float) -> void:
 	# knock out what the blast reached, but leave it something to stand on
 	var near := _parts.filter(func(q): return q.n.global_position.distance_to(at) < r * 0.75 + maxf(q.size.x, q.size.y) * 0.45)
 	near.sort_custom(func(a, b): return a.n.global_position.distance_to(at) < b.n.global_position.distance_to(at))
-	var many := mini(near.size(), mini(2, _parts.size() - 6))
+	var many := mini(near.size(), mini(3 if bag.has("parts") else 2, _parts.size() - 6))
+	if home != null: home.shock(at, r + 5.0)
 	if many <= 0: return
 	var rub := Rubble.make(game, 5.0)
 	for i in many:
@@ -112,6 +159,11 @@ func hurt(at: Vector3, r: float, dmg: float) -> void:
 func _fall(from: Vector3) -> void:
 	dead = true
 	_open_up()
+	for e in _extra:
+		if e is MeshInstance3D and randf() < 0.5: game.fx.debris(e.global_position, 5.0, 8, Color(0.45, 0.43, 0.4), 0.3, 80.0)
+		e.queue_free()
+	_extra.clear()
+	if home != null: home.gone()
 	torn.set_shader_parameter("soot", 0.6)
 	collision_layer = 0
 	_dir = ((global_position - from) * Vector3(1, 0, 1)).normalized()
@@ -174,6 +226,13 @@ func _cave_in(from: Vector3) -> void:
 	game.ash(global_position, maxf(size.x, size.z) * 1.1, 1.0)
 	var r := Rubble.make(game, 8.0)
 	var order := _parts.duplicate()
+	if order.size() > 34:
+		order.shuffle()
+		for q in order.slice(34):
+			fx.debris(q.n.global_position, 3.0, 5, Color(0.5, 0.49, 0.47), 0.35, 90.0)
+			q.col.queue_free()
+			q.n.queue_free()
+		order = order.slice(0, 34)
 	order.sort_custom(func(a, b): return a.n.global_position.distance_to(from) - a.n.global_position.y * 0.4 < b.n.global_position.distance_to(from) - b.n.global_position.y * 0.4)
 	for i in order.size():
 		var q: Dictionary = order[i]

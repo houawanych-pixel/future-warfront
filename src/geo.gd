@@ -21,14 +21,22 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, kind: int)
 	var w := a.distance_to(b) * k
 	var base := kind * 100.0
 	var o := -w * 0.5
-	var hi := a.distance_to(d) * k
+	var hi := a.distance_to(d) * k * (-1.0 if d.y < a.y - 0.01 else 1.0)
 	tri(a, b, c, n, Vector2(base + o, a.y * k), Vector2(base + o + w, b.y * k), Vector2(base + o + w, b.y * k + hi))
 	tri(a, c, d, n, Vector2(base + o, a.y * k), Vector2(base + o + w, b.y * k + hi), Vector2(base + o, a.y * k + hi))
 
 # outline runs anticlockwise in (x, y); pulled along z and centred; rise lifts the far end (ramps)
-func pull(outline: PackedVector2Array, kinds: Array, length: float, xf := Transform3D(), cap := 1, taper := 1.0, rise := 0.0) -> Geo:
+func pull(outline: PackedVector2Array, kinds: Array, length: float, xf := Transform3D(), cap := 1, taper := 1.0, rise := 0.0, under := -1) -> Geo:
 	var h := length * 0.5
 	var n := outline.size()
+	var area := 0.0
+	for i in n: area += outline[i].cross(outline[(i + 1) % n])
+	if area < 0.0:                       # drawn the other way round: turn it, and keep each edge its own surface
+		var o := PackedVector2Array(); var kk := []
+		for j in n:
+			o.append(outline[n - 1 - j])
+			kk.append(kinds[posmod(n - 2 - j, n) % kinds.size()])
+		outline = o; kinds = kk
 	for i in n:
 		var a := outline[i]
 		var b := outline[(i + 1) % n]
@@ -47,7 +55,7 @@ func pull(outline: PackedVector2Array, kinds: Array, length: float, xf := Transf
 				for j in 3:
 					var q := outline[ix[t + j]]
 					v.append(xf * Vector3(q.x * (1.0 if side > 0 else taper), q.y + (0.0 if side > 0 else rise), h * side))
-					u.append(Vector2(cap * 100.0 + q.x * k, q.y * k))
+					u.append(Vector2((under if side < 0 and under >= 0 else cap) * 100.0 + q.x * k, q.y * k))
 				tri(v[0], v[1], v[2], (xf.basis * Vector3(0, 0, side)).normalized(), u[0], u[1], u[2])
 	return self
 

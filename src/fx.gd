@@ -87,18 +87,54 @@ func explosion(pos: Vector3, r: float) -> void:
 	if grounded:
 		for i in 2:
 			vfx.emit(Vfx.DIRT, p + Vector3(_r.randf_range(-0.5, 0.5) * r, -0.3, _r.randf_range(-0.3, 0.3) * r), Vector3.ZERO, r * 1.0, r * _r.randf_range(1.6, 2.2), _r.randf_range(2.6, 3.6), Color(0.4, 0.33, 0.28, 0.85), 0.0, 0.0, 0.0, _r.randf_range(-0.35, 0.35), 0.0, 0.05)
+	# the fireball itself: one big rolling core and flames bursting out of its sides, as in Global Mecha Strike
+	vfx.emit(Vfx.FIRE, p, Vector3.ZERO, r * 1.5, r * 2.35, _r.randf_range(2.3, 2.9), Color(0.3, 0.27, 0.26, 1.0), 0.45, 0.0, 1.0, _r.randf_range(-0.25, 0.25))
+	for i in 2 + int(r * 0.5):
+		var a := _r.randf() * TAU
+		var d := Vector3(cos(a), _r.randf_range(0.0, 0.7), sin(a)) * r
+		vfx.emit(Vfx.FIRE, p + d * 0.3, d * 0.7, r * 0.7, r * _r.randf_range(1.0, 1.5), _r.randf_range(1.5, 2.3), Color(0.26, 0.23, 0.22, 0.95), 0.4, 2.2, 1.0, _r.randf_range(-0.5, 0.5), 0.0, _r.randf_range(0.02, 0.16))
+	streaks(p, 4 if light else 7, 9.0 + r)
+	if not light:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1, 0.7, 0.35)
+		l.light_energy = 7.0
+		l.omni_range = r * 3.5
+		add_child(l)
+		l.global_position = p + Vector3.UP
+		var tw := l.create_tween()
+		tw.tween_property(l, "light_energy", 0.0, 0.5)
+		tw.tween_callback(l.queue_free)
 	for i in int(6 + r):
 		var a := _r.randf() * TAU
 		vfx.emit(Vfx.PUFF, p, Vector3(cos(a), _r.randf_range(0, 0.3), sin(a)) * r * _r.randf_range(1.8, 3.4), r * 0.4, r * _r.randf_range(0.8, 1.2), _r.randf_range(2.0, 3.6), Color(0.52, 0.46, 0.41, 0.6), 0.15, 3.0, 0.0, _r.randf_range(-0.6, 0.6), 2.0)
-	for i in 3:
-		var d := Vector3(_r.randf_range(-1, 1), _r.randf_range(0, 0.6), _r.randf_range(-1, 1)) * r * 0.45 * minf(i, 1)
-		vfx.emit(Vfx.FIRE, p + d * 0.4, d * 0.6, r * (1.3 - i * 0.2), r * (2.0 - i * 0.3), _r.randf_range(1.6, 2.6), Color(0.28, 0.25, 0.24, 1.0), 0.5, 2.0, 1.0, _r.randf_range(-0.4, 0.4), 0.0, i * 0.05)
 	vfx.emit(Vfx.PUFF, p + Vector3.UP * r * 0.6, Vector3(0.6, 0, 0.1), r * 1.1, r * 2.5, _r.randf_range(7.0, 10.0), Color(0.2, 0.185, 0.18, 0.6), 0.6, 0.0, 0.0, _r.randf_range(-0.6, 0.6), 6.0, 0.6)
-	sparks(p, int(8 + r * 3), 6.0 + r, 1.5)
-	debris(p, r * 1.6, int(8 + r * 3), Color(0.34, 0.31, 0.29), 0.16)
+	sparks(p, int(8 + r * 5), 6.0 + r, 1.5)
+	debris(p, r * 1.6, int(10 + r * 4), Color(0.34, 0.31, 0.29), 0.16)
 	if grounded:
 		vfx.emit(Vfx.SCORCH, pos * Vector3(1, 0, 1) + Vector3.UP * _r.randf_range(0.03, 0.06), Vector3.ZERO, r * 1.8, r * 1.8, 150.0, Color(0.05, 0.045, 0.04, 0.85), 0.0, 0.0, 0.0, _r.randf() * TAU)
 	jolt(clampf(r * 0.1, 0.1, 0.8), pos)
+
+# broken glass: bright slivers thrown out and left on the floor
+func shards(p: Vector3, size: Vector2) -> void:
+	for i in 16 if light else 26:
+		var at := p + Vector3(_r.randf_range(-0.4, 0.4) * size.x, _r.randf_range(-0.45, 0.45) * size.y, _r.randf_range(-0.4, 0.4) * size.x)
+		vfx.chunk(at, Vector3(_r.randf_range(-2, 2), _r.randf_range(-0.5, 2.0), _r.randf_range(-2, 2)), _r.randf_range(0.04, 0.17), Color(0.62, 0.78, 0.84) * _r.randf_range(0.6, 1.3), 30.0, Vector3(_r.randf_range(-1, 1), _r.randf_range(-1, 1), _r.randf_range(-1, 1)) * 14.0, maxf(0.03, p.y - size.y * 0.5 - 0.9))
+	puff(p, 0.9, Color(0.75, 0.8, 0.82, 0.35), 0.6, 0.1)
+
+# pieces that fly out burning and draw a smoking arc behind them
+func streaks(p: Vector3, n: int, v: float) -> void:
+	for i in n:
+		var a := _r.randf() * TAU
+		var u := Vector3(cos(a), _r.randf_range(0.5, 1.5), sin(a)) * v * _r.randf_range(0.6, 1.1)
+		var w := _r.randf_range(0.25, 0.5)
+		var last := p
+		for j in range(1, 7):
+			var t := j * 0.16
+			var q := p + u * t + Vector3.DOWN * 4.9 * t * t
+			if q.y < 0.1: break
+			vfx.emit(Vfx.TRAIL, (last + q) * 0.5, q - last, w, w * 3.2, _r.randf_range(1.8, 3.0), Color(0.3, 0.28, 0.27, 0.75 - j * 0.07), 0.25, 0.0, 0.0, 0.0, 0.0, t - 0.14)
+			if j < 5: vfx.emit(Vfx.GLOW, q, Vector3.ZERO, 0.9, 0.3, 0.14, Color(1.0, 0.6, 0.22), 0.0, 0.0, 0.0, 0.0, 0.0, t - 0.1)
+			last = q
 
 func small(p: Vector3) -> void:
 	sound("explosion_small", p, -7.0, 1.3)

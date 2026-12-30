@@ -33,6 +33,8 @@ func _layout() -> void:
 		var a := deg_to_rad(172.0 + i * 31.0)
 		_btn[ring[i]] = [f + Vector2(cos(a), sin(a)) * 172.0, 45.0]
 	_home = Vector2(168, size.y - 168)
+	_btn["hook"] = [f + Vector2(cos(deg_to_rad(219)), sin(deg_to_rad(219))) * 288.0, 45.0]
+	if game.use != null: _btn["use"] = [Vector2(size.x * 0.5 + 190, size.y * 0.5 + 96), 54.0]
 	_btn["fire2"] = [_home + Vector2(0, -164), 45.0]
 
 func _process(_dt: float) -> void:
@@ -76,6 +78,8 @@ func _input(e: InputEvent) -> void:
 		match e.physical_keycode:
 			KEY_1: game.player.swap(0)
 			KEY_2: game.player.swap(1)
+			KEY_E: game.do_use()
+			KEY_Q: game.player.hook.fire()
 			KEY_R: _reload()
 			KEY_M: _open(not big)
 			KEY_F: game.player.auto = not game.player.auto
@@ -106,6 +110,8 @@ func _press(i: int, at: Vector2) -> void:
 				"swap": game.player.swap(1 - game.player.weapon)
 				"aim": game.player.aiming = not game.player.aiming
 				"reload": _reload()
+				"hook": game.player.hook.fire()
+				"use": game.do_use()
 				"auto": game.player.auto = not game.player.auto
 			return
 	# the newest thumb on each side wins, so a lost lift can never lock a side
@@ -183,6 +189,7 @@ func _draw() -> void:
 		var a := clampf(6.0 - (game.now - q[2]), 0, 1)
 		if a > 0: txt(F6, Vector2(size.x - 24, 96 + i * 24), q[0], 17, Color(q[1], a), HORIZONTAL_ALIGNMENT_RIGHT)
 	if touch or game.opts.has("touch"): _controls(mine)
+	elif game.use != null: txt(F8, Vector2(c.x, c.y + 110), "E   " + game.use.say.call(), 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
 
 func p_gun() -> void: game.player.gun.visible = game.live and game.player.up
 
@@ -276,8 +283,8 @@ func _controls(mine: Color) -> void:
 		draw_arc(q[0], q[1], 0, TAU, 40, Color(1, 1, 1, 0.55 if big_one else 0.32), 3 if big_one else 2, true)
 		_icon(b, q[0] + Vector2(0, 0 if big_one or b == "fire2" else -7), 1.5 if big_one else 1.0)
 		if not b in ["fire", "fire2"]:
-			var label: String = {"jump": "JUMP", "aim": "AIM", "swap": ["ROCKET", "RIFLE"][game.player.weapon], "reload": "RELOAD", "auto": "AUTO"}[b]
-			txt(F6, q[0] + Vector2(0, 28), label, 13, INK, HORIZONTAL_ALIGNMENT_CENTER)
+			var label: String = {"jump": "JUMP", "aim": "AIM", "swap": ["ROCKET", "RIFLE"][game.player.weapon], "reload": "RELOAD", "auto": "AUTO", "hook": "HOOK", "use": game.use.say.call() if game.use != null else ""}[b]
+			txt(F6, q[0] + Vector2(0, 28), label, 13 if b != "use" else 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	draw_arc(_btn.jump[0], _btn.jump[1] - 4, -PI * 0.5, -PI * 0.5 + TAU * game.player.fuel, 30, mine, 3, true)
 
 func _icon(b: String, c: Vector2, k: float) -> void:
@@ -287,6 +294,13 @@ func _icon(b: String, c: Vector2, k: float) -> void:
 				var x := c + Vector2((i - 1) * 12, 0) * k
 				draw_rect(Rect2(x + Vector2(-3.5, -4) * k, Vector2(7, 16) * k), INK)
 				draw_colored_polygon(PackedVector2Array([x + Vector2(-3.5, -5) * k, x + Vector2(0, -14) * k, x + Vector2(3.5, -5) * k]), INK)
+		"hook":                       # a claw on a line
+			draw_line(c + Vector2(-13, 12), c + Vector2(3, -4), INK, 2.5, true)
+			draw_arc(c + Vector2(5, -6), 9, -PI * 1.05, PI * 0.45, 18, INK, 3.5, true)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(3, 5), c + Vector2(12, 2), c + Vector2(9, 9)]), INK)
+		"use":                        # an open door
+			draw_polyline(PackedVector2Array([c + Vector2(-9, 13), c + Vector2(-9, -15), c + Vector2(9, -15), c + Vector2(9, 13)]), INK, 3.0, true)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -13), c + Vector2(3, -9), c + Vector2(3, 16), c + Vector2(-7, 13)]), INK)
 		"jump":
 			for y in [-8, 2]: draw_polyline(PackedVector2Array([c + Vector2(-12, y + 8), c + Vector2(0, y - 3), c + Vector2(12, y + 8)]), INK, 4.0, true)
 		"aim":

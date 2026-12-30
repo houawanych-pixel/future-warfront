@@ -173,3 +173,72 @@ func hudpics() -> void:
 	var s = game.city.structures[24]
 	s.hurt(s.global_position + Vector3(8, 4, 0), 6, 9999)
 	await wait(0.4); await snap("hudpics_1")
+func measure() -> void:
+	var seen := {}
+	for s in game.city.structures:
+		if s.kind.begins_with("neo") and not seen.has(s.kind):
+			seen[s.kind] = 1
+			print("M ", s.kind, " ", s.size, " ", Interior.measure(s._whole.mesh, s.S))
+func rooms() -> void:
+	var p: Player = game.player
+	game.day.hour = 10.0; game.day.speed = 0.0
+	game.hud.visible = false
+	game.live = true
+	p.auto = false
+	var s: Structure = game.city.structures.filter(func(q): return q.kind == "office" and absf(q.position.x - 23) < 1)[0]
+	var put := func(at: Vector3, yaw: float, pt := 0.0):
+		p.global_position = s.global_transform * at; p.velocity = Vector3.ZERO; p.rotation.y = s.rotation.y + yaw; p.pitch = pt
+	cam(s.global_transform * Vector3(17, 3, 24), s.global_transform * Vector3(0, 7, 0), 70); await wait(0.2); await snap("rooms_0front")
+	p.cam.current = true
+	put.call(Vector3(0, 0.1, 9), 0.0); await wait(0.4)
+	print("front door open: ", s.home.doors.filter(func(d): return d.slide)[0].open)  #, game.use.say.call() if game.use != null else "none"); await snap("rooms_1door")
+	p.want_move = Vector2(0, -1); await wait(0.8); print("stopped by the door at z ", s.to_local(p.global_position).z)
+	p.want_move = Vector2.ZERO; put.call(Vector3(0, 0.1, 7.5), 0.0); await wait(0.2); await wait(0.5); await snap("rooms_2open")
+	p.want_move = Vector2(0, -1); await wait(0.85); print("walked in to z ", s.to_local(p.global_position).z, " y ", p.global_position.y); p.want_move = Vector2.ZERO
+	await snap("rooms_3lobby")
+	# up the stairs, floor by floor
+	put.call(Vector3(-3.6, 0.15, -3.42), PI * 0.5); await wait(0.2); await snap("rooms_4stairs")
+	for k in 4:
+		var y0: float = k * 3.6
+		for leg in [Vector3(-7.9, y0 + 1.8, -3.42), Vector3(-7.9, y0 + 1.8, -4.98), Vector3(-3.7, y0 + 3.6, -4.98), Vector3(-3.7, y0 + 3.6, -3.42)]:
+			for n in 200:
+				var d: Vector3 = s.global_transform * leg - p.global_position
+				if Vector2(d.x, d.z).length() < 0.25: break
+				p.rotation.y = atan2(-d.x, -d.z); p.want_move = Vector2(0, -0.6); await get_tree().physics_frame
+			p.want_move = Vector2.ZERO
+		print("floor ", k + 1, " at height ", snappedf(p.global_position.y, 0.01), " place ", s.to_local(p.global_position).snapped(Vector3.ONE * 0.1))
+		if k < 3: p.rotation.y = s.rotation.y + PI + 0.5; p.pitch = 0.0; await wait(0.3); await snap("rooms_5floor%d" % (k + 1))
+	put.call(Vector3(2, 14.6, 4.2), PI, -0.2); await wait(0.3); await snap("rooms_6roof")
+	# the lift down and up
+	put.call(Vector3(-1.5, 0.15, -4.4), PI); await wait(0.3); print("lift: ", game.use.say.call() if game.use != null else "none"); await snap("rooms_7lift")
+	for k in 4: game.do_use(); await wait(1.6); game._find_use()
+	print("lift took you to ", p.global_position.y, " says ", game.use.say.call() if game.use != null else "none")
+	# windows
+	put.call(Vector3(-5.0, 3.7, 4.3), PI, -0.15); await wait(0.3); await snap("rooms_8window")
+	for k in 2: game.shoot(p.cam.global_position, -p.cam.global_transform.basis.z.rotated(Vector3.UP, 0.05 * k), p.cam.global_position, 0, p, 25.0)
+	await wait(0.25); await snap("rooms_9broken")
+	print("panes gone: ", s.home._pane.filter(func(q): return not q[2]).size())
+	# hook to the roof
+	p.global_position = s.global_transform * Vector3(4, 0.1, 22); p.rotation.y = s.rotation.y; p.pitch = atan2(14.0 - 1.66, 16.0); await wait(0.2)
+	p.hook.fire(); await wait(0.45); await snap("rooms_91hook"); var top := 0.0
+	for k in 40: await wait(0.05); top = maxf(top, p.global_position.y); p.want_move = Vector2(0, -1)
+	p.want_move = Vector2.ZERO; print("hook: highest ", top, " now ", s.to_local(p.global_position))
+	# blow the front open, then bring it down
+	var c := cam(s.global_transform * Vector3(13, 4, 20), s.global_transform * Vector3(0, 6, 0), 70)
+	game.blast(s.global_transform * Vector3(5, 5, 6.3), 6.0, 0, 380, 0, null); await wait(5.0); await snap("rooms_92hole")
+	for k in 3: game.blast(s.global_transform * Vector3(-4, 6, 6.3), 6.0, 0, 380, 0, null); await wait(0.2)
+	await wait(1.2); await snap("rooms_93fall"); await wait(9.0); await snap("rooms_94heap")
+	print("uses left ", game.uses.size(), " dead ", s.dead)
+func shell() -> void:
+	game.hud.visible = false; game.player.gun.visible = false
+	game.day.hour = 10.0; game.day.speed = 0.0
+	await wait(1.0)
+	for q in [["neo_a", 21], ["neo_b", -21], ["neo_deck", -106]]:
+		var s = game.city.structures.filter(func(z): return z.kind == q[0] and absf(z.position.x - q[1]) < 1 and z.position.z < -70)[0]
+		s.hurt(s.global_position + Vector3(2, 4, s.size.z * 0.5), 6, 300)
+		s.hurt(s.global_position + Vector3(-1, 7, s.size.z * 0.5), 6, 200)
+		print(q[0], " extras ", s._extra.size(), " parts ", s._parts.size(), " hp ", s.hp, " at ", s.global_position)
+		await wait(40.0)
+		cam(s.global_position + Vector3(-13, 9, 24), s.global_position + Vector3(0, 6, 0), 75); await wait(0.1); await snap("shell_%s0" % q[0])
+		for r in s._parts: r.n.visible = false
+		await snap("shell_%s1" % q[0])
