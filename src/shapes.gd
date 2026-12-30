@@ -115,3 +115,14 @@ static func binoculars() -> ArrayMesh:
 		g.pull(ring(0.037, 12), [12], 0.006, Transform3D(Basis(), Vector3(s * 0.04, 0, -0.085)), 0)
 	g.pull(Geo.P([-0.03, -0.018, 0.03, -0.018, 0.024, 0.026, -0.024, 0.026]), [0, 11, 1, 11], 0.09, Transform3D(), 0)
 	return g.done()
+
+static func sight() -> ArrayMesh:      # an open eight-sided window on a rail block
+	var g := Geo.new()
+	var n := 8
+	for i in n:
+		var a := (i + 0.5) * TAU / n
+		var b := (i + 1.5) * TAU / n
+		var p := Vector2(cos(a) * 0.05, sin(a) * 0.038); var q := Vector2(cos(b) * 0.05, sin(b) * 0.038)
+		g.pull(PackedVector2Array([p, p * 1.13, q * 1.13, q]), [0, 0, 0, 12], 0.05, Transform3D(), 0)
+	g.pull(Geo.P([-0.026, -0.075, 0.026, -0.075, 0.034, -0.036, -0.034, -0.036]), [0, 11, 0, 11], 0.09, Transform3D(), 0)
+	return g.done()

@@ -395,3 +395,63 @@ func guns() -> void:
 		vp.get_texture().get_image().save_png("%s/guns_%d.png" % [out, j]); h.free(); j += 1
 		print(n, b)
 	RenderingServer.render_loop_enabled = false
+func soak() -> void:           # long battles from the driver's seat, looking for anything thrown to nowhere
+	game.fx.light = true
+	game.start(0)
+	var p: Player = game.player
+	var bad := {}
+	var kinds := ["car2", "walker", "bike", "car1", "mech", "board", "", ""]
+	for round_ in 40:
+		var k: String = kinds[round_ % kinds.size()]
+		if p.ride != null: p.ride.leave()
+		p.hp = 100.0; p.up = true
+		var foes: Array = game.units.filter(func(u): return u.up and u.team == 1)
+		var at: Vector3 = foes[randi() % foes.size()].global_position + Vector3(randf_range(-25, 25), 0, randf_range(-25, 25))
+		var c: Vector2 = game.nav.a.get_point_position(game.nav.free_near(at))
+		p.global_position = Vector3(c.x, 0.2, c.y)
+		if k != "":
+			var v := Vehicle.put(game, k, City.T(c.x, c.y, randf() * 360.0), 0 if not k.begins_with("car") else -1)
+			v.enter(p)
+		p.auto = true
+		for i in 30:
+			p.want_move = Vector2(randf_range(-1, 1), randf_range(-1, 0.4)) if randf() < 0.7 else Vector2.ZERO
+			p.rotation.y += randf_range(-0.8, 0.8)
+			p.want_jump = randf() < 0.3
+			if i % 9 == 4: game.blast(p.global_position + Vector3(randf_range(-12, 12), 3, randf_range(-12, 12)), 6, 40, 380, 1, null)
+			for f in 12:
+				await get_tree().process_frame
+				await get_tree().process_frame
+				for u in game.units:
+					if u._body != null:
+						var sk: Skeleton3D = u._body.skel
+						for b in sk.get_bone_count():
+							if not sk.get_bone_global_pose(b).is_finite():
+								var id := "bone %s %s one=%s lost=%s" % [u.kind, sk.get_bone_name(b), u._body._one, u._lost]
+								if not bad.has(id) and bad.size() < 20: bad[id] = 1; print("BAD ", id, " ", sk.get_bone_pose(b))
+								break
+						if u._body._rifle != null and not u._body._rifle.transform.is_finite(): bad["rifle"] = 1
+			for n in get_tree().root.find_children("*", "Node3D", true, false):
+				var t: Transform3D = n.global_transform
+				if not t.is_finite() or t.origin.length() > 1500.0 or (n is VisualInstance3D and not (n is Light3D) and absf(t.basis.determinant()) > 1e6):
+					var id := "%s %s < %s < %s" % [n.get_class(), n.name, n.get_parent().get_class(), n.get_parent().get_parent().name]
+					if not bad.has(id): bad[id] = 1; print("BAD ", id, " ", t, " round ", round_, " ", k)
+	print("soak done, odd things: ", bad.size(), " tickets ", game.tickets)
+func thin() -> void:           # the lighter drawing for slow phones must still draw the city
+	game.start(0); game.player.auto = false
+	game.player.global_position = Vector3(3, 0.1, 150); game.player.rotation.y = 0
+	await wait(0.4); await snap("thin_0")
+	get_viewport().scaling_3d_scale = 0.7; game.day.env.glow_enabled = false; await wait(0.3); await snap("thin_1glow")
+	get_viewport().scaling_3d_scale = 0.45; game.day.sun.shadow_enabled = false; await wait(0.3); await snap("thin_2shadow")
+func eyes() -> void:
+	game.opts["touch"] = "1"
+	game.start(0); game.day.speed = 0.0; game.day.hour = 10.0
+	for u in game.units: u.set_physics_process(false); u.global_position = Vector3(140, 0, 200)
+	var p: Player = game.player
+	p.auto = false; p.global_position = Vector3(-1.5, 0.1, 172); p.rotation.y = -0.1; await wait(0.6); await snap("eyes_0cross")
+	var e = game.units.filter(func(u): return u.team == 1 and u.kind == "robot")[0]
+	e.stand(p.global_position - p.global_transform.basis.z * 14.0); await wait(0.5); await snap("eyes_1lock")
+	p.aiming = true; await wait(0.7); await snap("eyes_2sight"); p.swap(2); p.aiming = true; await wait(0.8); await snap("eyes_3heavy"); p.swap(0)
+	game.day.hour = 0.5; await wait(0.3); await snap("eyes_4night")
+	p.tools.toggle("light"); await wait(0.3); await snap("eyes_5light")
+	p.tools.toggle("laser"); await wait(0.2); await snap("eyes_6laser")
+	p.tools.toggle("light"); p.tools.toggle("night"); await wait(0.4); await snap("eyes_7goggles")

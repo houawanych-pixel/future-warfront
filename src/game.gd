@@ -1,6 +1,6 @@
 extends Node3D
 # Future Warfront: the match. Conquest rules: hold flags, bleed the other side's tickets.
-const VERSION := "v0.6"
+const VERSION := "v0.6.1"
 const TICKETS := 250
 var world := Node3D.new()
 var day := DayNight.new()
@@ -29,6 +29,7 @@ var _grid := {}
 var _tick := 0.0
 var _music := AudioStreamPlayer.new()
 var opts := {}
+var bridge: Node = null
 var vehicles: Array = []
 var uses: Array = []           # things you can open, ride or call: {who, at, r, say, go, ok}
 var use = null                 # the one in front of you now
@@ -63,6 +64,7 @@ func _ready() -> void:
 	var br: Node = load("res://src/bridge.gd").new()
 	br.game = self
 	add_child(br)
+	bridge = br
 	if opts.has("hour"): day.hour = float(opts.hour)
 	if opts.has("test"):
 		var t: Node = load("res://src/autotest.gd").new()

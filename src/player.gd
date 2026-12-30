@@ -3,9 +3,9 @@ extends CharacterBody3D
 # You: first person on foot, in an exosuit. Higher jump, hold jump to hover on the backpack, let it run down to glide.
 # the six things you carry, in the order of the number keys. scope: how far it magnifies when you aim
 const W := [
-	{"name": "RIFLE", "model": "wpn_gunnar_rifle", "len": 0.86, "clip": 30, "spare": 240, "gap": 0.092, "dmg": 25.0, "load": 1.7, "hip": 0.016, "aim": 0.004, "zoom": 46.0, "kick": 0.0045, "snd": ["rifle_semi_1", -5.0, 1.0], "at": Vector3(0.24, -0.25, -0.58)},
+	{"name": "RIFLE", "model": "wpn_gunnar_rifle", "len": 0.86, "clip": 30, "spare": 240, "gap": 0.092, "dmg": 25.0, "load": 1.7, "hip": 0.016, "aim": 0.004, "zoom": 46.0, "kick": 0.0045, "snd": ["rifle_semi_1", -5.0, 1.0], "at": Vector3(0.24, -0.25, -0.58), "sight": 0.2},
 	{"name": "SNIPER", "model": "wpn_rail_rifle", "flip": true, "len": 1.35, "clip": 5, "spare": 40, "gap": 1.25, "dmg": 120.0, "load": 2.6, "hip": 0.045, "aim": 0.0, "zoom": 9.0, "kick": 0.035, "snd": ["sniper_shot", 2.0, 1.0], "at": Vector3(0.22, -0.24, -0.72), "scope": true, "far": 420.0},
-	{"name": "HEAVY GUN", "model": "mech_gun_futuristic", "len": 0.98, "clip": 120, "spare": 360, "gap": 0.05, "dmg": 17.0, "load": 3.6, "hip": 0.026, "aim": 0.014, "zoom": 58.0, "kick": 0.003, "snd": ["heavy_rifle", -5.0, 1.35], "at": Vector3(0.28, -0.36, -0.6), "slow": 0.72},
+	{"name": "HEAVY GUN", "model": "mech_gun_futuristic", "len": 0.98, "clip": 120, "spare": 360, "gap": 0.05, "dmg": 17.0, "load": 3.6, "hip": 0.026, "aim": 0.014, "zoom": 58.0, "kick": 0.003, "snd": ["heavy_rifle", -5.0, 1.35], "at": Vector3(0.28, -0.36, -0.6), "slow": 0.72, "sight": 0.225},
 	{"name": "ROCKET", "model": "wpn_twin_cannon", "flip": true, "len": 1.0, "clip": 1, "spare": 8, "gap": 0.5, "dmg": 0.0, "load": 2.4, "hip": 0.0, "aim": 0.0, "zoom": 46.0, "kick": 0.02, "at": Vector3(0.24, -0.25, -0.58)},
 	{"name": "GRENADE", "model": "", "len": 0.0, "clip": 1, "spare": 5, "gap": 0.6, "dmg": 0.0, "load": 0.8, "hip": 0.0, "aim": 0.0, "zoom": 60.0, "kick": 0.0, "at": Vector3(0.2, -0.22, -0.42)},
 	{"name": "BINOCULARS", "model": "", "len": 0.0, "clip": 1, "spare": 0, "gap": 0.5, "dmg": 0.0, "load": 0.1, "hip": 0.0, "aim": 0.0, "zoom": 7.0, "kick": 0.0, "at": Vector3(0.0, -0.13, -0.3), "scope": true}]
@@ -47,6 +47,7 @@ var hit_mark := 0.0
 var speed_k := 1.0
 var hook := Grapple.new()
 var ride: Vehicle = null
+var tools := Tools.new()
 var aim_at := Vector3.ZERO     # the spot in the world under the crosshair, while riding
 var _cs: CollisionShape3D
 var _turned := 0.0
@@ -56,6 +57,8 @@ func _ready() -> void:
 	collision_mask = 1 | 8 | 16            # walls, and window glass until it's broken
 	hook.me = self
 	add_child(hook)
+	tools.me = self
+	add_child(tools)
 	floor_max_angle = deg_to_rad(52)
 	floor_snap_length = 0.5
 	var cs := CollisionShape3D.new()
@@ -88,9 +91,19 @@ func _ready() -> void:
 		var k: float = q.len / b.size.z
 		n.transform = Transform3D(Basis(Vector3.UP, 0.0 if q.has("flip") else PI).scaled(Vector3.ONE * k), Vector3.ZERO) * Transform3D(Basis(), -b.get_center())
 		for m in n.find_children("*", "GeometryInstance3D", true, false): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if q.has("sight"):              # a holographic sight on the rail; it lines up with your eye when you aim
+			var si := MeshInstance3D.new()
+			si.mesh = Shapes.sight()
+			si.material_override = game.team_skin(0)
+			si.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			h.add_child(si)
+			si.position = Vector3(0, q.sight, 0.02)
 		gun.add_child(h)
 		guns.append(h)
 	swap(0)
+
+func glass() -> bool:         # looking through a scope or the binoculars
+	return up and ride == null and aiming and W[weapon].has("scope") and cam.fov < 24.0
 
 func fill() -> void:
 	ammo = W.map(func(q): return q.clip)
@@ -311,7 +324,7 @@ func _view(dt: float, sp: float) -> void:
 	var s: float = game.fx.shake
 	cam.rotation = Vector3(pitch + randf_range(-1, 1) * s * 0.03, randf_range(-1, 1) * s * 0.03, randf_range(-1, 1) * s * 0.03)
 	cam.fov = lerpf(cam.fov, W[weapon].zoom if aiming else (78.0 if want_sprint and sp > 7 else 72.0), 1.0 - exp(-12.0 * dt))
-	var rest: Vector3 = Vector3(0.0, -0.17, -0.5) if aiming else W[weapon].at
+	var rest: Vector3 = Vector3(0.0, -W[weapon].get("sight", 0.17), -0.42) if aiming else W[weapon].at
 	if reload > 0.0: rest += Vector3(0, -0.16, 0.06)
 	rest += Vector3(sin(_bob) * 0.014, -absf(cos(_bob)) * 0.014, 0) * a + Vector3(0, 0, 0.06) * _kick
 	gun.position = gun.position.lerp(rest, 1.0 - exp(-18.0 * dt))

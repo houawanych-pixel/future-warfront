@@ -41,6 +41,7 @@ func _layout() -> void:
 		if not game.player.ride.K.has("b"): _btn.erase("swap")
 		if not game.player.ride.kind in ["board", "mech", "jet"]: _btn.erase("jump")
 	if game.use != null: _btn["use"] = [Vector2(size.x * 0.5 + 190, size.y * 0.5 + 96), 54.0]
+	for i in 3: _btn[["light", "night", "laser"][i]] = [Vector2(48, 282 + i * 70), 30.0]
 	_btn["fire2"] = [_home + Vector2(0, -164), 45.0]
 
 func _process(_dt: float) -> void:
@@ -90,6 +91,9 @@ func _input(e: InputEvent) -> void:
 			KEY_E: game.do_use()
 			KEY_Q: game.player.hook.fire()
 			KEY_R: _reload()
+			KEY_L: game.player.tools.toggle("light")
+			KEY_N: game.player.tools.toggle("night")
+			KEY_G: game.player.tools.toggle("laser")
 			KEY_M: _open(not big)
 			KEY_F: game.player.auto = not game.player.auto
 			KEY_T: game.day.hour += 3.0
@@ -132,6 +136,7 @@ func _press(i: int, at: Vector2) -> void:
 					else: game.player.swap(game.player.last_weapon)
 				"aim": game.player.aiming = not game.player.aiming
 				"reload": _reload()
+				"light", "night", "laser": game.player.tools.toggle(b)
 				"hook": game.player.hook.fire()
 				"use": game.do_use()
 				"auto": game.player.auto = not game.player.auto
@@ -163,6 +168,42 @@ func _cards(mine: Color) -> void:
 		txt(F8, r.position + Vector2(10, 26), str(i + 1), 18, DIM)
 		txt(F6, Vector2(r.get_center().x, r.end.y - 28), q.name, 16, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		if i != 5: txt(F6, Vector2(r.get_center().x, r.end.y - 9), "%d / %d" % [game.player.ammo[i], game.player.spare[i]], 14, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+
+# the crosshair: a floating reticle that opens as you move, closes when you aim, and shows ammo, reload and lock
+var _lock := 0.0
+func _cross(c: Vector2, p: Player, g: float, ink: Color, mine: Color) -> void:
+	_lock = move_toward(_lock, 1.0 if p.on_target else 0.0, 0.14)
+	var glow := Color(1.0, 0.28, 0.18) if p.on_target else mine.lerp(INK, 0.25)
+	var soft := Color(glow, 0.22)
+	if p.aiming and p.ride == null:            # the holographic sight's own reticle: ring, dot, drop marks
+		var r := 34.0 - 8.0 * _lock
+		draw_arc(c, r, 0, TAU, 48, Color(glow, 0.2), 7, true)
+		draw_arc(c, r, 0, TAU, 48, glow, 1.8, true)
+		for d in [Vector2.UP, Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN]: draw_line(c + d * r, c + d * (r + 9), glow, 2.2, true)
+		for i in 3: draw_line(c + Vector2(-5 + i, 11 + i * 7), c + Vector2(5 - i, 11 + i * 7), Color(glow, 0.8), 1.4, true)
+		draw_circle(c, 5.0, soft); draw_circle(c, 2.2, glow)
+		return
+	var r := 15.0 + g * 0.9 - 6.0 * _lock
+	var spin = game.now * 0.5 + _lock * 0.8
+	for i in 3:                                # three broken arcs turning slowly
+		var a: float = spin + i * TAU / 3.0
+		draw_arc(c, r, a, a + 1.25, 14, soft, 6, true)
+		draw_arc(c, r, a, a + 1.25, 14, glow, 1.8, true)
+	var k := r + 9.0 - 5.0 * _lock
+	for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:      # corner brackets close in on a target
+		var e: Vector2 = c + q * k * 0.86
+		draw_polyline(PackedVector2Array([e - Vector2(q.x * 7, 0), e, e - Vector2(0, q.y * 7)]), glow, 2.0 if p.on_target else 1.4, true)
+	draw_circle(c, 5.0, soft); draw_circle(c, 1.9, ink)
+	if p.ride == null and p.weapon != 5:       # what's left in the gun, on the right; it fills again as you reload
+		var full: float = Player.W[p.weapon].clip
+		var part: float = p.ammo[p.weapon] / full if p.reload <= 0.0 else 1.0 - p.reload / Player.W[p.weapon].load
+		draw_arc(c, r + 22.0, -0.55, 0.55, 18, Color(1, 1, 1, 0.16), 3, true)
+		if part > 0.02: draw_arc(c, r + 22.0, 0.55 - 1.1 * part, 0.55, 18, Color(1.0, 0.85, 0.25) if p.reload > 0.0 or part < 0.25 else INK, 3, true)
+
+func _goggles(c: Vector2) -> void:         # night vision: dark rim, fine lines, a little grain
+	for i in 7: draw_arc(c, size.x * 0.56 + i * 34.0, 0, TAU, 56, Color(0, 0.03, 0.01, 0.16 + i * 0.12), 36.0)
+	for i in range(0, int(size.y), 6): draw_line(Vector2(0, i), Vector2(size.x, i), Color(0, 0.05, 0.02, 0.1), 1.5)
+	for i in 60: draw_rect(Rect2(Vector2(randf() * size.x, randf() * size.y), Vector2(2.5, 2.5)), Color(0.7, 1.0, 0.75, randf() * 0.22))
 
 # looking through glass: everything outside the lens is black
 func _scope(c: Vector2, p: Player) -> void:
@@ -232,7 +273,8 @@ func _draw() -> void:
 	if big:
 		_big_map()
 		return
-	var glass: bool = p.up and p.ride == null and p.aiming and Player.W[p.weapon].has("scope") and p.cam.fov < 24.0
+	var glass: bool = p.glass()
+	if p.tools.night: _goggles(c)
 	if glass: _scope(c, p)
 	p.gun.scale = Vector3.ONE * (0.001 if glass else 1.0)
 	_top(c)
@@ -248,9 +290,7 @@ func _draw() -> void:
 		if hurt > 0.45: draw_rect(Rect2(Vector2.ZERO, size), Color(0.5, 0.02, 0.0, (hurt - 0.45) * 0.4))
 		var g := 5.0 + p.velocity.length() * 1.2
 		var ink := Color(1.0, 0.3, 0.2) if p.on_target else INK
-		if not p.aiming:
-			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]: draw_line(c + d * g, c + d * (g + 9), ink, 2.0)
-		if not glass: draw_circle(c, 1.8, ink)
+		if not glass: _cross(c, p, g, ink, mine)
 		if p.hit_mark > 0.0:
 			for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(c + d * 8, c + d * 16, Color(1, 1, 1, p.hit_mark), 2.5)
 		if p.ride != null:             # the machine's strength, its name and its big weapon
@@ -273,6 +313,7 @@ func _draw() -> void:
 	else:
 		txt(F8, c + Vector2(0, -10), "YOU'RE DOWN", 44, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		txt(F6, c + Vector2(0, 24), "Back in %d" % ceili(5.0 - p._down), 20, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	if game.bridge != null and game.bridge.note != "": txt(F6, Vector2(24, size.y - 10), game.bridge.note, 12, DIM)
 	for i in game.feed.size():
 		var q: Array = game.feed[i]
 		var a := clampf(6.0 - (game.now - q[2]), 0, 1)
@@ -377,12 +418,12 @@ func _controls(mine: Color) -> void:
 	draw_circle(s + _stick_v * 60, 34, Color(1, 1, 1, 0.42))
 	for b in _btn:
 		var q: Array = _btn[b]
-		var on: bool = _held.values().has(b) or (b == "aim" and game.player.aiming) or (b == "auto" and game.player.auto)
+		var on: bool = _held.values().has(b) or (b == "aim" and game.player.aiming) or (b == "auto" and game.player.auto) or (b in ["light", "night", "laser"] and game.player.tools.get(b))
 		var big_one: bool = b == "fire"
 		draw_circle(q[0], q[1], Color(mine, 0.5) if on else Color(0.05, 0.07, 0.09, 0.48))
 		draw_arc(q[0], q[1], 0, TAU, 40, Color(1, 1, 1, 0.55 if big_one else 0.32), 3 if big_one else 2, true)
-		_icon(b, q[0] + Vector2(0, 0 if big_one or b == "fire2" else -7), 1.5 if big_one else 1.0)
-		if not b in ["fire", "fire2"]:
+		_icon(b, q[0] + Vector2(0, 0 if big_one or b == "fire2" or q[1] < 40.0 else -7), 1.5 if big_one else 1.0)
+		if not b in ["fire", "fire2", "light", "night", "laser"]:
 			var label: String = {"jump": "JUMP" if game.player.ride == null else "UP", "aim": "AIM", "swap": (Player.W[game.player.last_weapon].name as String).split(" ")[0].left(8) if game.player.ride == null else (game.player.ride.K.get("b", [""])[0] as String).to_upper(), "reload": "RELOAD", "auto": "AUTO", "hook": "HOOK", "use": game.use.say.call() if game.use != null else ""}[b]
 			txt(F6, q[0] + Vector2(0, 28), label, 13 if b != "use" else 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	if _btn.has("jump"): draw_arc(_btn.jump[0], _btn.jump[1] - 4, -PI * 0.5, -PI * 0.5 + TAU * (game.player.fuel if game.player.ride == null else game.player.ride.fuel), 30, mine, 3, true)
@@ -394,6 +435,18 @@ func _icon(b: String, c: Vector2, k: float) -> void:
 				var x := c + Vector2((i - 1) * 12, 0) * k
 				draw_rect(Rect2(x + Vector2(-3.5, -4) * k, Vector2(7, 16) * k), INK)
 				draw_colored_polygon(PackedVector2Array([x + Vector2(-3.5, -5) * k, x + Vector2(0, -14) * k, x + Vector2(3.5, -5) * k]), INK)
+		"light":                      # a torch with its beam
+			draw_rect(Rect2(c + Vector2(-15, -4), Vector2(12, 8)), INK)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-3, -5), c + Vector2(2, -9), c + Vector2(2, 9), c + Vector2(-3, 5)]), INK)
+			for y in [-8, 0, 8]: draw_line(c + Vector2(6, y * 0.7), c + Vector2(15, y * 1.3), INK, 2.0, true)
+		"night":                      # goggles
+			for s in [-1.0, 1.0]:
+				draw_circle(c + Vector2(s * 8, 1), 7.5, INK)
+				draw_circle(c + Vector2(s * 8, 1), 4.2, Color(0.1, 0.65, 0.25))
+			draw_line(c + Vector2(-17, -4), c + Vector2(17, -4), INK, 3.0, true)
+		"laser":                      # a beam ending in a dot
+			draw_line(c + Vector2(-15, 9), c + Vector2(7, -5), Color(1.0, 0.35, 0.25), 2.5, true)
+			draw_circle(c + Vector2(9, -6), 6.5, Color(1.0, 0.3, 0.2, 0.45)); draw_circle(c + Vector2(9, -6), 3.2, INK)
 		"hook":                       # a claw on a line
 			draw_line(c + Vector2(-13, 12), c + Vector2(3, -4), INK, 2.5, true)
 			draw_arc(c + Vector2(5, -6), 9, -PI * 1.05, PI * 0.45, 18, INK, 3.5, true)

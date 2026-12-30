@@ -106,6 +106,7 @@ func apply() -> void:
 	env.ambient_light_color = (a[6] as Color).lerp(b[6], k)
 	env.ambient_light_energy = lerpf(a[7], b[7], k)
 	env.fog_light_color = hz
+	if goggles: env.ambient_light_energy *= lerpf(1.0, 2.1, 1.0 - smoothstep(-0.05, 0.16, dir.y)); env.ambient_light_color = Color(1, 1, 1).lerp(env.ambient_light_color, 0.4)
 	night = 1.0 - smoothstep(-0.05, 0.16, dir.y)
 	smat.set_shader_parameter("night", night)
 	if absf(night - _said) > 0.01:
@@ -122,6 +123,7 @@ func apply() -> void:
 		vfx_mat.set_shader_parameter("sun", sun.light_color * clampf(sun.light_energy * 0.85, 0.14, 1.0))
 		vfx_mat.set_shader_parameter("sky", env.ambient_light_color * clampf(env.ambient_light_energy * 1.1, 0.12, 0.7))
 
+var goggles := false
 func _look() -> void:
 	var i := 0
 	while hour > LOOK[i + 1][0]: i += 1
@@ -131,9 +133,13 @@ func _look() -> void:
 	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
 	g.colors = PackedColorArray([(a[1] as Color).lerp(b[1], k), (a[2] as Color).lerp(b[2], k), (a[3] as Color).lerp(b[3], k)])
 	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	if goggles:          # night vision: everything in one bright green
+		g.colors = PackedColorArray([Color(0.0, 0.045, 0.012), Color(0.16, 0.72, 0.26), Color(0.78, 1.0, 0.8)])
 	_grade.gradient = g
 	env.adjustment_contrast = lerpf(a[4], b[4], k)
-	env.adjustment_saturation = lerpf(a[5], b[5], k)
+	env.adjustment_saturation = lerpf(a[5], b[5], k) if not goggles else 0.0
+	env.adjustment_brightness = 1.0 if not goggles else lerpf(0.8, 1.12, night)
+	if goggles: env.adjustment_contrast = 1.0
 
 func watch(m: ShaderMaterial) -> ShaderMaterial:
 	m.set_shader_parameter("night", night)
