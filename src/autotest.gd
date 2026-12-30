@@ -150,3 +150,26 @@ func cover() -> void:
 	for i in 4: game.blast(Vector3(4, 8.5, 3), 6.0, 0, 380, 0, null); await wait(0.25)
 	game.blast(Vector3(-19, 12, -40), 7.0, 0, 200, 0, null)
 	await wait(0.55); await snap("cover")
+func aim() -> void:
+	game.start(0)
+	for u in game.units: u.set_physics_process(false); u.global_position = Vector3(140, 0, 200)
+	var p: Player = game.player
+	var e = game.units.filter(func(u): return u.team == 1 and u.kind == "soldier")[0]
+	p.global_position = Vector3(0, 0.1, 150); p.rotation.y = 0.0; p.auto = true
+	e.global_position = Vector3(6, 0, 125)
+	await wait(0.6); print("off target: fired ", 30 - p.ammo[0])
+	p.rotation.y = -atan2(6, 25); p.pitch = -0.02
+	await wait(1.0); print("on target: fired ", 30 - p.ammo[0], " enemy up ", e.up, " red crosshair ", p.on_target)
+	var n: int = p.ammo[0]
+	e.stand(Vector3(6, 0, 125)); p.auto = false
+	await wait(0.5); print("auto off: fired ", n - p.ammo[0])
+func hudpics() -> void:
+	game.opts["touch"] = "1"
+	game.start(0)
+	await wait(24.0)
+	game.player.global_position = Vector3(30, 0.1, -48); game.player.rotation.y = -2.4
+	await wait(0.3); await snap("hudpics_0")
+	game.hud.big = true; game.hud.mark = Plan.FLAGS[1][2]
+	var s = game.city.structures[24]
+	s.hurt(s.global_position + Vector3(8, 4, 0), 6, 9999)
+	await wait(0.4); await snap("hudpics_1")

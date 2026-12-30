@@ -23,6 +23,9 @@ var want_jump := false
 var want_fire := false
 var want_sprint := false
 var aiming := false
+var auto := DisplayServer.is_touchscreen_available()   # shoots by itself when the crosshair is on an enemy
+var on_target := false
+var _seek := 0.0
 var _jumped := false
 var _cool := 0.0
 var _kick := 0.0
@@ -150,6 +153,10 @@ func _physics_process(dt: float) -> void:
 
 func _shoot(dt: float) -> void:
 	_cool -= dt
+	_seek -= dt
+	if _seek <= 0.0:
+		_seek = 0.06
+		on_target = game.enemy_under(cam.global_position, -cam.global_transform.basis.z, team, 110.0)
 	if reload > 0.0:
 		reload -= dt
 		if reload <= 0.0:
@@ -160,7 +167,7 @@ func _shoot(dt: float) -> void:
 	if ammo[weapon] <= 0:
 		if spare[weapon] > 0: reload = [1.7, 2.4][weapon]
 		return
-	if not want_fire or _cool > 0.0 or not game.live: return
+	if not (want_fire or (auto and on_target and weapon == 0)) or _cool > 0.0 or not game.live: return
 	var from := cam.global_position
 	var f := -cam.global_transform.basis.z
 	ammo[weapon] -= 1

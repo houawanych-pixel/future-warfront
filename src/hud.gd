@@ -12,18 +12,28 @@ var _stick := -1
 var _stick_at := Vector2.ZERO
 var _stick_v := Vector2.ZERO
 var _look := -1
+var _at := {}                  # where each finger was last. The web engine mixes these up when two fingers move, so we keep our own
 var _held := {}
 var _btn := {}
 var _run := false
+var _home := Vector2(168, 552)
+var big := false              # the full map is open
+var mark = null               # a place you marked on it
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _layout() -> void:
-	var s := size
-	_btn = {"fire": [Vector2(s.x - 122, s.y - 196), 58.0], "jump": [Vector2(s.x - 62, s.y - 74), 46.0], "aim": [Vector2(s.x - 236, s.y - 128), 38.0],
-		"swap": [Vector2(s.x - 176, s.y - 50), 34.0], "reload": [Vector2(s.x - 268, s.y - 46), 30.0], "fire2": [Vector2(62, s.y - 330), 38.0]}
+	# right thumb: one big trigger in the corner, everything else on a single arc round it
+	var f := Vector2(size.x - 128, size.y - 128)
+	_btn = {"fire": [f, 70.0]}
+	var ring := ["jump", "aim", "swap", "reload", "auto"]
+	for i in ring.size():
+		var a := deg_to_rad(172.0 + i * 31.0)
+		_btn[ring[i]] = [f + Vector2(cos(a), sin(a)) * 172.0, 45.0]
+	_home = Vector2(168, size.y - 168)
+	_btn["fire2"] = [_home + Vector2(0, -164), 45.0]
 
 func _process(_dt: float) -> void:
 	position = Vector2.ZERO
@@ -47,16 +57,17 @@ func _input(e: InputEvent) -> void:
 		touch = true
 		if e.pressed: _press(e.index, e.position)
 		else:
-			if e.index == _stick: _stick = -1; _stick_v = Vector2.ZERO
-			if e.index == _look: _look = -1
-			_held.erase(e.index)
+			_lift(e.index)
 	elif e is InputEventScreenDrag:
+		var moved: Vector2 = e.position - _at.get(e.index, e.position)
+		_at[e.index] = e.position
 		if e.index == _stick:
-			_stick_v = ((e.position - _stick_at) / 72.0).limit_length(1.0)
+			_stick_v = ((e.position - _stick_at) / 84.0).limit_length(1.0)
 		elif e.index == _look or _held.has(e.index):
-			game.player.look(e.relative * 0.0052)
+			game.player.look(moved * 0.0052)
 	elif e is InputEventMouseButton and e.pressed and not touch:
 		if not game.live: _menu(e.position)
+		elif big: _big_tap(e.position)
 		elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif e.button_index == MOUSE_BUTTON_RIGHT: game.player.aiming = not game.player.aiming
 	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -66,23 +77,41 @@ func _input(e: InputEvent) -> void:
 			KEY_1: game.player.swap(0)
 			KEY_2: game.player.swap(1)
 			KEY_R: _reload()
+			KEY_M: _open(not big)
+			KEY_F: game.player.auto = not game.player.auto
 			KEY_T: game.day.hour += 3.0
 
+func _lift(i: int) -> void:
+	if i == _stick: _stick = -1; _stick_v = Vector2.ZERO
+	if i == _look: _look = -1
+	_held.erase(i)
+	_at.erase(i)
+
 func _press(i: int, at: Vector2) -> void:
+	_lift(i)
+	_at[i] = at
 	if not game.live:
 		_menu(at)
 		return
+	if big:
+		_big_tap(at)
+		return
+	if at.distance_to(Vector2(102, 102)) < 96.0:
+		_open(true)
+		return
 	for b in _btn:
-		if at.distance_to(_btn[b][0]) < _btn[b][1] * 1.2:
+		if at.distance_to(_btn[b][0]) < _btn[b][1] * 1.08:
 			_held[i] = b
 			match b:
 				"swap": game.player.swap(1 - game.player.weapon)
 				"aim": game.player.aiming = not game.player.aiming
 				"reload": _reload()
+				"auto": game.player.auto = not game.player.auto
 			return
-	if at.x < size.x * 0.42 and _stick < 0:
+	# the newest thumb on each side wins, so a lost lift can never lock a side
+	if at.x < size.x * 0.42:
 		_stick = i; _stick_at = at; _stick_v = Vector2.ZERO
-	elif _look < 0: _look = i
+	else: _look = i
 
 func _reload() -> void:
 	var p: Player = game.player
@@ -116,6 +145,9 @@ func _draw() -> void:
 	var p: Player = game.player
 	var c := size * 0.5
 	var mine: Color = game.colors[p.team][1]
+	if big:
+		_big_map()
+		return
 	_top(c)
 	_marks()
 	_map(Vector2(20, 20))
@@ -128,9 +160,10 @@ func _draw() -> void:
 			draw_arc(c, 92, a - 0.35, a + 0.35, 14, Color(1, 0.25, 0.15, 1.2 - (game.now - p.last_hit)), 7, true)
 		if hurt > 0.45: draw_rect(Rect2(Vector2.ZERO, size), Color(0.5, 0.02, 0.0, (hurt - 0.45) * 0.4))
 		var g := 5.0 + p.velocity.length() * 1.2
+		var ink := Color(1.0, 0.3, 0.2) if p.on_target else INK
 		if not p.aiming:
-			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]: draw_line(c + d * g, c + d * (g + 9), INK, 2.0)
-		draw_circle(c, 1.8, INK)
+			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]: draw_line(c + d * g, c + d * (g + 9), ink, 2.0)
+		draw_circle(c, 1.8, ink)
 		if p.hit_mark > 0.0:
 			for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(c + d * 8, c + d * 16, Color(1, 1, 1, p.hit_mark), 2.5)
 		var b := Vector2(c.x - 170, size.y - 34)
@@ -186,6 +219,12 @@ func _marks() -> void:
 		if not Rect2(Vector2(0, 90), size - Vector2(0, 200)).has_point(at): continue
 		_flag(at, i, 14)
 		txt(F6, at + Vector2(0, 32), "%d m" % game.player.global_position.distance_to(Plan.FLAGS[i][2]), 13, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	if mark != null:
+		var mp: Vector3 = mark + Vector3.UP * 3.0
+		if not cam.is_position_behind(mp):
+			var at := cam.unproject_position(mp)
+			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -11), at + Vector2(9, 0), at + Vector2(0, 11), at + Vector2(-9, 0)]), Color(1.0, 0.85, 0.25))
+			txt(F6, at + Vector2(0, 30), "%d m" % game.player.global_position.distance_to(mark), 14, Color(1.0, 0.85, 0.25), HORIZONTAL_ALIGNMENT_CENTER)
 	for u in game.units:           # names over your own side, close by
 		if u.up and u.team == game.player.team:
 			var h: Vector3 = u.global_position + Vector3.UP * (u._alt + u.K.h + 0.35)
@@ -222,18 +261,137 @@ func _map(at: Vector2) -> void:
 	draw_arc(c, r, 0, TAU, 48, Color(1, 1, 1, 0.25), 1.5, true)
 
 func _controls(mine: Color) -> void:
-	var s := _stick_at if _stick >= 0 else Vector2(150, size.y - 150)
-	draw_circle(s, 72, Color(0.05, 0.07, 0.09, 0.3))
-	draw_arc(s, 72, 0, TAU, 40, Color(1, 1, 1, 0.28), 2, true)
-	draw_circle(s + _stick_v * 52, 28, Color(1, 1, 1, 0.42))
+	var s := _stick_at if _stick >= 0 else _home
+	draw_circle(s, 88, Color(0.05, 0.07, 0.09, 0.3))
+	draw_arc(s, 88, 0, TAU, 40, Color(1, 1, 1, 0.28), 2, true)
+	draw_circle(s + _stick_v * 60, 34, Color(1, 1, 1, 0.42))
 	for b in _btn:
 		var q: Array = _btn[b]
-		var on: bool = _held.values().has(b) or (b == "aim" and game.player.aiming)
-		draw_circle(q[0], q[1], Color(mine, 0.55) if on else Color(0.05, 0.07, 0.09, 0.45))
-		draw_arc(q[0], q[1], 0, TAU, 36, Color(1, 1, 1, 0.4), 2, true)
-		var label: String = {"fire": "FIRE", "fire2": "FIRE", "jump": "JUMP", "aim": "AIM", "swap": ["ROCKET", "RIFLE"][game.player.weapon], "reload": "LOAD"}[b]
-		txt(F6, q[0] + Vector2(0, 5), label, 17 if q[1] > 44 else 13, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	draw_arc(_btn.jump[0], _btn.jump[1] - 5, -PI * 0.5, -PI * 0.5 + TAU * game.player.fuel, 30, mine, 3, true)
+		var on: bool = _held.values().has(b) or (b == "aim" and game.player.aiming) or (b == "auto" and game.player.auto)
+		var big_one: bool = b == "fire"
+		draw_circle(q[0], q[1], Color(mine, 0.5) if on else Color(0.05, 0.07, 0.09, 0.48))
+		draw_arc(q[0], q[1], 0, TAU, 40, Color(1, 1, 1, 0.55 if big_one else 0.32), 3 if big_one else 2, true)
+		_icon(b, q[0] + Vector2(0, 0 if big_one or b == "fire2" else -7), 1.5 if big_one else 1.0)
+		if not b in ["fire", "fire2"]:
+			var label: String = {"jump": "JUMP", "aim": "AIM", "swap": ["ROCKET", "RIFLE"][game.player.weapon], "reload": "RELOAD", "auto": "AUTO"}[b]
+			txt(F6, q[0] + Vector2(0, 28), label, 13, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	draw_arc(_btn.jump[0], _btn.jump[1] - 4, -PI * 0.5, -PI * 0.5 + TAU * game.player.fuel, 30, mine, 3, true)
+
+func _icon(b: String, c: Vector2, k: float) -> void:
+	match b:
+		"fire", "fire2":               # three rounds
+			for i in 3:
+				var x := c + Vector2((i - 1) * 12, 0) * k
+				draw_rect(Rect2(x + Vector2(-3.5, -4) * k, Vector2(7, 16) * k), INK)
+				draw_colored_polygon(PackedVector2Array([x + Vector2(-3.5, -5) * k, x + Vector2(0, -14) * k, x + Vector2(3.5, -5) * k]), INK)
+		"jump":
+			for y in [-8, 2]: draw_polyline(PackedVector2Array([c + Vector2(-12, y + 8), c + Vector2(0, y - 3), c + Vector2(12, y + 8)]), INK, 4.0, true)
+		"aim":
+			draw_arc(c, 10, 0, TAU, 28, INK, 2.5, true)
+			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]: draw_line(c + d * 6, c + d * 16, INK, 2.5)
+		"swap":
+			if game.player.weapon == 0:    # you'd be picking the rocket
+				draw_rect(Rect2(c + Vector2(-13, -4), Vector2(19, 8)), INK)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(7, -5), c + Vector2(17, 0), c + Vector2(7, 5)]), INK)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-13, -4), c + Vector2(-17, -10), c + Vector2(-7, -4)]), INK)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-13, 4), c + Vector2(-17, 10), c + Vector2(-7, 4)]), INK)
+			else:
+				draw_rect(Rect2(c + Vector2(-16, -5), Vector2(20, 7)), INK)
+				draw_rect(Rect2(c + Vector2(4, -4), Vector2(14, 3)), INK)
+				draw_rect(Rect2(c + Vector2(-6, 2), Vector2(5, 9)), INK)
+		"reload":
+			draw_arc(c, 11, -PI * 0.35, PI * 1.3, 26, INK, 3, true)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(1, -16), c + Vector2(13, -9), c + Vector2(1, -3)]), INK)
+		"auto":
+			draw_circle(c, 4, Color(1.0, 0.3, 0.2) if game.player.auto else DIM)
+			draw_arc(c, 12, 0, TAU, 28, INK if game.player.auto else DIM, 2.5, true)
+
+# --- the full map: tap the small one. North is left, so the long battlefield fills a phone held sideways ------
+func _open(on: bool) -> void:
+	big = on
+	_stick = -1; _stick_v = Vector2.ZERO; _look = -1; _held.clear()
+	if not touch: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+	game.fx.sound("GMS_SFX_ui_select", game.player.global_position, -6.0)
+
+func _big_k() -> float: return minf((size.x - 60.0) / (Plan.HALF.y * 2.0), (size.y - 124.0) / (Plan.HALF.x * 2.0))
+func _big_c() -> Vector2: return Vector2(size.x * 0.5, size.y * 0.5 + 30.0)
+func _put(w: Vector3) -> Vector2: return _big_c() + Vector2(w.z, -w.x) * _big_k()
+
+func _big_tap(at: Vector2) -> void:
+	if at.distance_to(Vector2(size.x - 60, 150)) < 48.0:
+		_open(false)
+		return
+	var q := (at - _big_c()) / _big_k()
+	if absf(q.x) > Plan.HALF.y or absf(q.y) > Plan.HALF.x:
+		_open(false)
+		return
+	var w := Vector3(-q.y, 0, q.x)
+	for f in Plan.FLAGS:
+		if w.distance_to(f[2]) < 18.0: w = f[2]
+	mark = null if mark != null and w.distance_to(mark) < 14.0 else w
+
+func where() -> String:
+	var p: Vector3 = game.player.global_position
+	for t in 2:
+		if absf(p.z - Plan.HQ[t].z) < 22.0 and absf(p.x) < 74.0: return "You are in the %s base" % ["blue", "red"][t]
+	var best: Array = Plan.FLAGS[0]
+	for f in Plan.FLAGS:
+		if p.distance_to(f[2]) < p.distance_to(best[2]): best = f
+	var d: Vector3 = (p - best[2]) * Vector3(1, 0, 1)
+	var place := "%s %s" % [best[0], best[1]]
+	if d.length() < 17.0: return "You are at flag " + place
+	var names := ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"]
+	return "You are %d m %s of flag %s" % [d.length(), names[posmod(roundi(atan2(d.z, d.x) / (PI / 4.0)), 8)], place]
+
+func _big_map() -> void:
+	var p: Player = game.player
+	var k := _big_k()
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.04, 0.9))
+	var half := Vector2(Plan.HALF.y, Plan.HALF.x) * k
+	draw_rect(Rect2(_big_c() - half, half * 2.0), Color(0.13, 0.155, 0.175))
+	var road := Color(0.24, 0.27, 0.295)
+	for r in Plan.ROAD_X: draw_rect(Rect2(_put(Vector3(r[0] + r[1], 0, -Plan.HALF.y)), Vector2(half.x * 2.0, r[1] * 2.0 * k)), road)
+	for r in Plan.ROAD_Z: draw_rect(Rect2(_put(Vector3(Plan.HALF.x, 0, r[0] - r[1])), Vector2(r[1] * 2.0 * k, half.y * 2.0)), road)
+	draw_circle(_put(Vector3.ZERO), 27.0 * k, road)
+	for t in 2:
+		var a := _put(Vector3(72, 0, -236 if t == 0 else 197))
+		draw_rect(Rect2(a, Vector2(39, 144) * k), Color(game.colors[t][0], 0.45))
+		txt(F6, a + Vector2(19.5 * k, -8), "%s BASE" % ["BLUE", "RED"][t], 15, game.colors[t][1], HORIZONTAL_ALIGNMENT_CENTER)
+	for s in game.city.structures:
+		if s.kind == "span": continue
+		var h := Vector2(s.size.x, s.size.z) * 0.5 * k
+		var pts := PackedVector2Array()
+		for e in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			var w: Vector3 = s.transform * Vector3(e.x * s.size.x * 0.5, 0, e.y * s.size.z * 0.5)
+			pts.append(_put(w))
+		if s.dead:                     # rubble: a rough brown patch
+			for i in 5: draw_circle(_put(s.global_position + Vector3(cos(i * 2.4), 0, sin(i * 2.4)) * s.size.x * 0.32), 3.2 * k, Color(0.42, 0.34, 0.27))
+		else: draw_colored_polygon(pts, Color(0.62, 0.67, 0.71) if s.hp >= s.hp_max else Color(0.72, 0.55, 0.36))
+	for s in game.city.structures:
+		if s.kind == "span" and not s.dead: draw_rect(Rect2(_put(s.global_position + Vector3(10, 0, -5.9)), Vector2(11.8, 20) * k), Color(0.36, 0.72, 0.82, 0.75))
+	for x in [-120, 70]: draw_rect(Rect2(_put(Vector3(x + 50, 0, -5.9)), Vector2(11.8, 50) * k), Color(0.36, 0.72, 0.82, 0.45))
+	for u in game.units:
+		if u.up and (u.team == p.team or game.now - u.shot_at < 1.5): draw_circle(_put(u.global_position), 4.0, game.colors[u.team][1])
+	for i in 5:
+		var at := _put(Plan.FLAGS[i][2])
+		draw_arc(at, 17.0 * k, 0, TAU, 36, Color(1, 1, 1, 0.35), 1.5, true)
+		_flag(at, i, 18)
+		txt(F6, at + Vector2(0, 38), Plan.FLAGS[i][1], 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	if mark != null:
+		var at := _put(mark)
+		draw_line(_put(p.global_position), at, Color(1.0, 0.85, 0.25, 0.5), 2.0, true)
+		draw_arc(at, 24, 0, TAU, 32, Color(1.0, 0.85, 0.25), 3, true)
+	var me := _put(p.global_position)
+	var f := -p.global_transform.basis.z
+	var d := Vector2(f.z, -f.x).normalized()
+	var side := Vector2(-d.y, d.x)
+	draw_circle(me, 20.0 + 4.0 * sin(game.now * 5.0), Color(1, 1, 1, 0.22))
+	draw_primitive(PackedVector2Array([me + d * 17, me - d * 10 + side * 11, me - d * 10 - side * 11]), PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE]), PackedVector2Array())
+	txt(F8, Vector2(30, 46), where(), 28, INK)
+	txt(F6, Vector2(30, 72), "Tap the map to mark a place" if mark == null else "%d m to your mark" % p.global_position.distance_to(mark), 16, DIM)
+	var x := Vector2(size.x - 60, 150)
+	draw_circle(x, 30, Color(1, 1, 1, 0.14))
+	for e in [Vector2(1, 1), Vector2(1, -1)]: draw_line(x - e * 11, x + e * 11, INK, 4, true)
 
 func _front() -> void:
 	var c := size * 0.5

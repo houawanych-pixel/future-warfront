@@ -1,6 +1,6 @@
 extends Node3D
 # Future Warfront: the match. Conquest rules: hold flags, bleed the other side's tickets.
-const VERSION := "v0.2"
+const VERSION := "v0.2.2"
 const TICKETS := 250
 var world := Node3D.new()
 var day := DayNight.new()
@@ -82,9 +82,9 @@ func team_skin(t: int) -> ShaderMaterial:
 	if _team_skins.is_empty():
 		for i in 2:
 			var m := city.skin(1)
-			m.set_shader_parameter("paint", colors[i][0])
+			m.set_shader_parameter("paint", (colors[i][0] as Color).lerp(Color(0.13, 0.14, 0.15), 0.78))
 			m.set_shader_parameter("accent", colors[i][1])
-			m.set_shader_parameter("wall", (colors[i][0] as Color).lerp(Color(0.6, 0.6, 0.62), 0.45))
+			m.set_shader_parameter("wall", (colors[i][0] as Color).lerp(Color(0.42, 0.43, 0.44), 0.85))
 			_team_skins.append(m)
 	return _team_skins[t]
 
@@ -210,6 +210,13 @@ func wall_by(p: Vector3):       # the building someone is using for cover
 	for s in city.structures:
 		if not s.dead and s.hp < 5000.0 and s.kind != "span" and s.gap(p) < 9.0: return s
 	return null
+
+func enemy_under(from: Vector3, dir: Vector3, team: int, far: float) -> bool:
+	for u in units:
+		if u.up and u.team != team:
+			var d: float = u.struck(from, dir, far, 0.12)
+			if d >= 0.0 and sees(from, from + dir * maxf(0.0, d - 0.5)): return true
+	return false
 
 func shoot(from: Vector3, dir: Vector3, muzzle: Vector3, team: int, who, dmg: float) -> void:
 	var far := 260.0

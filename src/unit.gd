@@ -52,10 +52,12 @@ func _look() -> void:
 		add_child(_body)
 		if kind == "soldier":
 			_body.setup(preload("res://assets/slim/future_soldier.scn"), K.h)
-			_body.paint((c[0] as Color).lerp(Color(0.34, 0.36, 0.38), 0.45), Color(0.07, 0.08, 0.1), c[1])
+# real field gear: slate for blue, dust brown for red, black underneath, and only a band in the team colour
+			var gear: Color = [Color(0.2, 0.225, 0.25), Color(0.3, 0.255, 0.2)][team]
+			_body.paint(gear.lerp(Color(randf(), randf(), randf()), 0.03) * randf_range(0.85, 1.12), Color(0.055, 0.058, 0.062), (c[0] as Color).lerp(c[1], 0.35))
 		else:
 			_body.setup(preload("res://assets/slim/mecbrn.scn"), K.h, preload("res://assets/slim/wpn_gunnar_rifle.scn"), 1.05)
-			_body.paint_mech((c[0] as Color).lerp(Color(0.3, 0.31, 0.33), 0.3), 0.1, 0.28, Color(0.42, 0.43, 0.46))
+			_body.paint_mech((c[0] as Color).lerp(Color(0.17, 0.18, 0.19), 0.86), 0.1, 0.28, Color(0.34, 0.35, 0.37))
 		for m in _body.find_children("*", "GeometryInstance3D", true, false): m.visibility_range_end = 170.0
 	else:
 		var m: ShaderMaterial = game.team_skin(team)
@@ -90,11 +92,11 @@ func chest() -> Vector3: return global_position + Vector3.UP * (_alt + K.h * 0.6
 func eye() -> Vector3: return global_position + Vector3.UP * (_alt + K.h * 0.88)
 
 # does a shot along this ray meet the body? returns the distance, or -1
-func struck(from: Vector3, dir: Vector3, far: float) -> float:
+func struck(from: Vector3, dir: Vector3, far: float, spare := 0.0) -> float:
 	var base := global_position + Vector3.UP * (_alt + 0.15)
 	var top: Vector3 = global_position + Vector3.UP * (_alt + K.h - 0.1)
 	var pts := Geometry3D.get_closest_points_between_segments(from, from + dir * far, base, top)
-	return from.distance_to(pts[0]) if pts[0].distance_to(pts[1]) < K.r else -1.0
+	return from.distance_to(pts[0]) if pts[0].distance_to(pts[1]) < K.r + spare else -1.0
 
 func hurt(dmg: float, from: Vector3, who = null, blast := false) -> void:
 	if not up: return
