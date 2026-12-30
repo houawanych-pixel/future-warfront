@@ -447,7 +447,7 @@ func third() -> void:              # the walker's rocket rack, the mech's sword
 	_hits = [t - [0.32, 0.4, 0.55][_swing]]
 	_tips.clear()
 	_swing += 1
-	game.fx.sound("saber_swing_1" if _swing < 3 else "saber_swing_finisher_1", chest(), 3.0, 0.62, 26.0)
+	game.fx.sound("mech_sword", chest(), 4.0, [1.35, 1.25, 1.05][_swing - 1], 26.0)
 var _rack := 0.0
 
 func _sword(dt: float) -> void:
@@ -526,7 +526,7 @@ func _guns(dt: float) -> void:
 		var f := (to - from).normalized()
 		f = (f + Vector3(randfn(0, 0.008), randfn(0, 0.008), randfn(0, 0.008))).normalized()
 		game.fx.flash(from, 0.5 if a[0] == "rifle" else 0.9, Color(1.0, 0.8, 0.5))
-		if a[0] == "rifle" or Engine.get_physics_frames() % 2 == 0: game.fx.sound("rifle_semi_1" if a[0] == "rifle" else "heavy_rifle", from, -5.0, 1.0 if a[0] != "mini" else 1.35, 18.0)
+		if a[0] == "rifle" or Engine.get_physics_frames() % 2 == 0: game.fx.sound("rifle_semi_1" if a[0] == "rifle" else ("gunship_gun" if kind == "jet" else "heavy_rifle"), from, -5.0, 1.0 if a[0] != "mini" or kind == "jet" else 1.35, 18.0)
 		game.shoot(from, f, from, p.team, p, a[2], self)
 		if _body != null: _body.recoil()
 	if p.want_fire and p.weapon == 1 and K.has("b") and lit <= 0.0: second()
@@ -536,7 +536,7 @@ func second() -> void:
 	lit = K.b[1]
 	match K.b[0]:
 		"cannon":
-			game.fx.sound("heavy_cannon", _mouth(true), 4.0, 0.9, 40.0)
+			game.fx.sound("walker_cannon", _mouth(true), 5.0, 1.0, 42.0)
 			game.fx.vfx.emit(Vfx.FIRE, _mouth(true), Vector3.ZERO, 1.6, 3.2, 0.8, Color(0.3, 0.28, 0.27, 0.8), 0.4, 0.0, 1.0)
 			game.fx.jolt(0.3, global_position)
 			_shell(0.0, 150.0, 7.0, 170.0, 430.0)
@@ -714,7 +714,7 @@ class Leg:
 			if t < 0.6 and sp > 1.0: to = to.lerp(Vector3(want.x, to.y, want.z), 0.3)
 			foot = from.lerp(to, smoothstep(0.0, 1.0, t)) + Vector3.UP * sin(t * PI) * 0.75
 			if t >= 1.0:
-				if group == 0: v.game.fx.sound("HLRTS_SFX_mech_landing", foot, -11.0, 1.35, 13.0)
+				if group == 0: v.game.fx.sound("walker_step", foot, -5.0, 1.0, 14.0)
 				v.game.fx.puff(foot + Vector3.UP * 0.15, 1.3, Color(0.55, 0.52, 0.48, 0.45), 0.9, 0.2)
 				if v.driver != null: v.game.fx.jolt(0.06, foot)
 		pose()

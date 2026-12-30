@@ -187,6 +187,7 @@ func hurt(at: Vector3, r: float, dmg: float) -> void:
 		q.col.queue_free()
 		var out: Vector3 = ((q.n.global_position - global_position) * Vector3(1, 0, 1)).normalized()
 		rub.add(q.n, q.hull, q.size, out * randf_range(2.5, 4.5) + Vector3.UP * randf_range(0.5, 2.5), Vector3(randf_range(-2, 2), randf_range(-1, 1), randf_range(-2, 2)))
+	if kind.begins_with("shell"): game.fx.sound("hull_breach", at, 4.0, 1.0, 40.0)
 	game.fx.dust_wall(Vector3(at.x, maxf(0.0, at.y - 2.0), at.z), 5.0)
 	game.ash(at, 9.0, 0.5)
 	if randf() < 0.6: game.fx.burn(at, 24.0, 1.3)

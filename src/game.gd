@@ -1,6 +1,6 @@
 extends Node3D
 # Future Warfront: the match. Conquest rules: hold flags, bleed the other side's tickets.
-const VERSION := "v0.10.0"
+const VERSION := "v0.11.0"
 const TICKETS := 250
 var world := Node3D.new()
 var day := DayNight.new()
@@ -161,8 +161,8 @@ func start(team: int) -> void:
 	_song()
 
 func _song() -> void:
-	_music.stream = fx.snd("GMS_MUSIC_city")
-	_music.finished.connect(_music.play)
+	_music.stream = load("res://assets/audio/WF_MUSIC_%s.ogg" % Plan.level)       # every map has its own song
+	if not _music.finished.is_connected(_music.play): _music.finished.connect(_music.play)
 	if _music.stream != null: _music.play()
 
 # what stands ready: each base has a walker, a mech, a fighter, two bikes and two gliders; a few more wait in the city
